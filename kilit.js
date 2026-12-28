@@ -3,7 +3,7 @@
 window.site = (() => {
   const asil = window.fetch.bind(window), SAKLA = "lumivela-fm-sifre", TANISTI = "lumivela-tanisti";
   const { master: MASTER, ekle: EKLE, panel: PANEL, canli: CANLI } = document.currentScript.dataset;
-  let anahtar, liste, ac, kisi = null;
+  let anahtar, liste, ac, kisi = null, profilOku = null;
   const hazir = new Promise(r => { ac = r; });
   const temizle = s => s.toLocaleLowerCase("tr").replaceAll("ı", "i").normalize("NFD").replace(/[^a-z0-9]/g, "");
   // Bilerek yavaş: şifreyi deneyerek bulmayı zorlaştırır.
@@ -34,6 +34,7 @@ window.site = (() => {
     if (!c.ok) throw new Error("Site dosyaları eksik");
     const veri = await c.arrayBuffer();
     try { liste = json(await coz(veri)); } catch { return false; }
+    await profilOku?.().catch(() => {});   // Okunamazsa eldeki özel mesajlar kalır.
     // Firebase yavaşsa radyo onu beklemez, eklenenler sonraki tazelemede gelir.
     await Promise.race([ekleriOku(), new Promise(r => setTimeout(r, 3000))]);
     navigator.serviceWorker?.controller?.postMessage(Object.values(liste).map(x => x[0]));
@@ -59,6 +60,12 @@ window.site = (() => {
       }
       kisi = await kisiYap({ ...p, id });
       kisiler = [kisi];
+      // Yalnızca ona özel mesajlar ve notlar kendi dosyasındadır, başka kişinin şifresi açmaz.
+      kisi.ozel = p.ozel || {};
+      profilOku = async () => {
+        const c = await asil(yol, { cache: "no-cache" });
+        if (c.ok) kisi.ozel = json(await coz(await c.arrayBuffer(), k)).ozel || {};
+      };
       // Şifreyi bu cihazda ilk kez yazan karşılanır. Karşılama yarıda kalırsa sonraki açılışta baştan başlar.
       try { if (!localStorage.getItem(SAKLA) && !localStorage.getItem(TANISTI)) localStorage.setItem(TANISTI, "0"); } catch { /* yok */ }
       if (!await listeyiAc()) throw new Error("İçerik açılmadı");
@@ -178,8 +185,20 @@ window.site = (() => {
   const bekleyenler = sarkilar => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "sarki" && !sarkilar.some(s => s.url === e.url))
     .map(e => ({ ad: String(e.ad).slice(0, 250), url: e.url, mod: ["mutluluk", "huzur", "huzun", "sinir"].includes(e.mod) ? e.mod : "", parca: e.parca, ekleyen: p.id }))).filter(s => !silindi(s));
   const eklenenNotlar = url => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "not" && e.url === url).map(e => ({ no: e.no, metin: String(e.metin).slice(0, 300), p })));
+  const tumNotlar = () => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "not").map(e => ({ metin: String(e.metin).slice(0, 300), url: e.url, zaman: e.zaman, p }))).sort((a, b) => b.zaman - a.zaman);
+  // Ona özel mesajlar herkesinkilere eklenir. Sırayla söylenen ilk giriş ise yazılmışsa yerine geçer.
+  function ozelAnons(metin) {
+    const ozel = kisi?.ozel?.anons || {};
+    let atla = false;
+    if (ozel["ilk giriş"]?.length) metin = metin.split(/\r?\n/).filter(s => {
+      const b = /^\s*\[(.*)\]\s*$/.exec(s);
+      if (b) atla = b[1].trim().toLocaleLowerCase("tr") === "ilk giriş";
+      return !atla;
+    }).join("\n");
+    return metin + Object.entries(ozel).map(([b, l]) => `\n[${b}]\n${l.join("\n")}\n`).join("");
+  }
   function birlestir({ sarkilar, ...x }) {
-    return { ...x, sarkilar: [...sarkilar.filter(s => !silindi(s)), ...bekleyenler(sarkilar)].map(s => ({ ...s, notlar: [...s.notlar || [], ...eklenenNotlar(s.url).map(n => kasa ? `${n.p.ad}: ${n.metin}` : n.metin)] })) };
+    return { ...x, sarkilar: [...sarkilar.filter(s => !silindi(s)), ...bekleyenler(sarkilar)].map(s => ({ ...s, notlar: [...s.notlar || [], ...kisi?.ozel?.notlar?.[s.url] || [], ...eklenenNotlar(s.url).map(n => kasa ? `${n.p.ad}: ${n.metin}` : n.metin)] })) };
   }
   const sesDeposu = async () => { try { return await caches.open(SES_DEPO); } catch { return null; } };
   const sesSil = async (p, url) => {
@@ -229,7 +248,7 @@ window.site = (() => {
     await ekleriOku();
   }
   const ek = {
-    oku: ekleriOku, bekleyenler, silindi, notlar: eklenenNotlar, sesOku, sarkiSil: ekSarkiSil,
+    oku: ekleriOku, bekleyenler, silindi, notlar: eklenenNotlar, tumNotlar, sesOku, sarkiSil: ekSarkiSil,
     async hepsiniSil(p) {
       for (const e of p.ekler) if (e.tur === "sarki") await sesSil(p, e.url).catch(() => {});
       await kanalIste(p.ek, "", "DELETE").catch(() => {});
@@ -352,7 +371,7 @@ window.site = (() => {
 
   // Açık kalan sayfa yeni şarkıları ve notları kendiliğinden alır.
   async function tazele() {
-    const hal = () => JSON.stringify([liste, kisiler.map(p => p.ekler)]), eski = hal();
+    const hal = () => JSON.stringify([liste, kisi?.ozel, kisiler.map(p => p.ekler)]), eski = hal();
     try { if (!await listeyiAc() || hal() === eski) return false; } catch { return false; }
     window.listeYenilendi?.().catch(() => {});
     return true;
@@ -375,6 +394,7 @@ window.site = (() => {
     const acik = await coz(await c.arrayBuffer());
     // Rude herkese kendi adıyla seslenir.
     if (kisi && adres.endsWith("/ayarlar.json")) return new Response(JSON.stringify({ ...json(acik), dinleyici: kisi.ad }));
+    if (kisi && adres.endsWith("/anonslar.txt")) return new Response(ozelAnons(new TextDecoder().decode(acik)));
     if (!ham && adres.endsWith("/liste.json")) return new Response(JSON.stringify(birlestir(json(acik))));
     return new Response(acik, { headers: { "content-type": kayit[1] } });
   };

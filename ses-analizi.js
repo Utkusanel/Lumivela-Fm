@@ -72,7 +72,7 @@ const sesAnalizi = (() => {
     const adet = bant[0].length, artis = new Float32Array(adet), cikan = new Float32Array(adet);
     for (let f = 2; f < adet; f++) bant.forEach((b, n) => { artis[f] += Math.max(0, b[f] - b[f - 2]) * [1, .8, .6][n]; });
     let son = -99, toplam = 0;
-    const ARA = Math.round(KARE * .3), EN = KARE;   // Çevresindeki birer saniyeye göre belirgin olan vuruştur, sakin şarkıda da bulunur.
+    const ARA = Math.round(KARE * .55), EN = KARE;   // Çevresindeki birer saniyeye göre belirgin olan vuruştur, sakin şarkıda da bulunur.
     for (let f = 0; f < Math.min(EN, adet); f++) toplam += artis[f];
     for (let f = 0; f < adet; f++) {
       if (f + EN < adet) toplam += artis[f + EN];

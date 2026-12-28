@@ -18,8 +18,8 @@ vec3 pal(float x){x=fract(x)*4.;return x<1.?mix(Y,O,x):x<2.?mix(O,P,x-1.):x<3.?m
 
 // gec: halkalar vuruşu biraz sonra duyar. Karşılıklı iki yandan doğar, küre ne büyür ne yerinden oynar.
 float vurus(float a,float gec){float t=0.;for(int i=0;i<4;i++){float y=VR[i].y-gec;if(VR[i].z<=0.||y<=0.)continue;
-float u=acos(min(1.,abs(cos(a-VR[i].x)))),o=y*1.9;vec3 k=vec3(u-o,u+o,u-3.1416+o)*2.;
-t+=VR[i].z*smoothstep(0.,.1,y)*exp(-3.*y)*(exp(-k.x*k.x)+exp(-k.y*k.y)+exp(-k.z*k.z)-.9);}return t;}
+float u=acos(min(1.,abs(cos(a-VR[i].x)))),o=y*1.3;vec3 k=vec3(u-o,u+o,u-3.1416+o)*1.6;
+t+=VR[i].z*smoothstep(0.,.3,y)*exp(-2.2*y)*(exp(-k.x*k.x)+exp(-k.y*k.y)+exp(-k.z*k.z)-1.1);}return t;}
 // Kp: bu noktada küreden kalbe geçiş.
 vec4 sahne(vec2 p){
 float r=length(p),a=atan(p.y,p.x);
@@ -34,7 +34,7 @@ float gun=1.-Kp;
 float ana=r-.495+.035*I-.022*U-.02*E-.016*sin(T*1.7)*cos(2.*a);
 // Karşılıklı noktalar birlikte itilir: biçim değişir, kürenin merkezi yerinden oynamaz.
 vec2 yn=vec2(cos(a),sin(a))*1.3,ak=vec2(T*.8,-T*.6);
-float itme=(ns(yn+ak)+ns(ak-yn)-1.)*(.03+.045*M+.045*U)+(ns(p*2.6+vec2(-T*.5,T*.6))-.5)*(.012+.02*V);
+float itme=(ns(yn+ak)+ns(ak-yn)-1.)*(.032+.03*M+.045*U)+(ns(p*2.6+vec2(-T*.5,T*.6))-.5)*(.012+.02*V);
 float vr=vurus(a,0.)*(1.-.75*B)*(1.-.8*I)*(1.-Kp);
 itme*=(1.-.75*B)*(1.-.8*I);
 // Konuşurken yüzeyinde iki yandan yürüyen küçük dalgalar gezer, küre büyüyüp küçülmez.
@@ -44,7 +44,7 @@ itme+=L*(cos(6.*a+T*.6)*sin(N)+.6*cos(9.*a-T*.8)*sin(N*1.31+1.)+.22*cos(13.*a+T)
 // Dürtülen yer içe çöker, sinirlenince yüzey diken diken olur.
 itme-=D.z*exp(-dot(p-D.xy,p-D.xy)*9.);
 itme+=A*(.03+.17*pow(ns(vec2(cos(a),sin(a))*4.5+vec2(T*1.1,-T*.9)),2.));
-float d=mix(ana-F*cos(a*H+X)-itme-.075*vr,hh*s,Kp);
+float d=mix(ana-F*cos(a*H+X)-itme-.062*vr,hh*s,Kp);
 float ic=smoothstep(.008,-.008,d),k=1.-exp(min(d,0.)*7.);
 // Cam küre: kenardan içeri derinlik (z), içinde ayrı hızlarda dönen üç ışık tülü. Uzak tül daha koyu ve ağır.
 float ice=clamp(-d/.5,0.,1.),z=sqrt(max(0.,1.-(1.-ice)*(1.-ice)));vec2 u=p/(z*.55+.5);
@@ -56,7 +56,7 @@ y=mix(y,mix(O,P,.45)*.85,t1*.6);y=mix(y,mix(O,Y,.35),t2*.5*(.4+.6*z));y=mix(y,Y,
 y*=mix(.55,1.08,smoothstep(.15,.95,z));
 y+=Y*gun*V*.3*t3;
 // Vuruşun geçtiği yan içeriden ışıldar.
-y+=mix(O,Y,.6)*max(vr,0.)*.3*smoothstep(.12,.46,r);
+y+=mix(O,Y,.6)*max(vr,0.)*.2*smoothstep(.12,.46,r);
 // Üstten yumuşak ışık, altta içeride toplanan parıltı, küçük bir cam yansıması.
 float isik=dot(p,vec2(-.62,.78));y*=.92+.5*isik;
 y+=mix(O,Y,.5)*.3*exp(-dot(p-vec2(.15,-.27),p-vec2(.15,-.27))*17.)*gun;
@@ -71,7 +71,7 @@ for(int i=0;i<5;i++){float f=float(i);
 float o=(.2-.03*I-.02*B)+.028*f+sin(a*(2.+mod(f,3.))+T*(.7+f*.17)+f*1.9)*(.03+.06*E*Kp+.012*M)*(1.-.6*I)*(1.-.5*B)+.05*bt*Kp+gun*(.035*U+L*.8*sin(a*(8.+f*2.)+f)*sin(N*.9+f*1.3))
 +gun*V*.012*sin(a*(9.+f*4.)+T*(5.+f))*(.5+.5*sin(a*2.-T*1.5+f));
 float e=.8-.09*f; // Halkalar çekirdeğin biçimini izler, dıştakiler daha az ve gecikmeli.
-float dh=mix(ana-e*(F*cos(a*H+X-.16*f)+itme)-.065*vurus(a,.05+.045*f)*(1.-B)*(1.-I),hh*s,Kp),w=.0065/(abs(dh-o)+.005);hc+=pal(f*.21)*w;ha+=w*.75;}
+float dh=mix(ana-e*(F*cos(a*H+X-.16*f)+itme)-.052*vurus(a,.05+.045*f)*(1.-B)*(1.-I),hh*s,Kp),w=.0065/(abs(dh-o)+.005);hc+=pal(f*.21)*w;ha+=w*.75;}
 hc/=max(ha/.75,.0001);
 float son=smoothstep(1.28,1.1,r);al1*=son;ha=clamp(ha*son,0.,1.);
 vec3 fc=mix(mix(Q,O,.75),Y,smoothstep(.15,.7,al1));fc=mix(fc,Y,smoothstep(.5,.85,al1)*.5);
@@ -633,13 +633,13 @@ function rudeKur(tuval) {
     const s = sesOku() || [0, 0, 0], g = sakin ? .3 : 1;
     ["U", "M", "V"].forEach((n, i) => {
       const h = Math.max(s[i] * g, taban[i]);
-      d[n] += (h - d[n]) * (1 - Math.exp(-dt * (n === "U" ? h > d[n] ? 2.2 : .8 : h > d[n] ? 8 : 3)));
+      d[n] += (h - d[n]) * (1 - Math.exp(-dt * (n === "U" ? h > d[n] ? 2.2 : .8 : h > d[n] ? 5 : 2)));
     });
     if (sakin) return;
     for (let i = 0; i < 12; i += 3) if ((dalgalar[i + 1] += dt) > 2) dalgalar[i + 2] = 0;
-    itis *= Math.exp(-dt * 5);
+    itis *= Math.exp(-dt * 2.5);
     if (s[3] > 0) {
-      itis = s[3];
+      itis = Math.max(itis, s[3] * .8);
       // Her vuruş başka bir yandan gelir, en eski dalganın yerini alır.
       dalgaYon = (dalgaYon + 1.2 + .5 * Math.random()) % 3.1416;
       dalgalar.copyWithin(3, 0, 9);
@@ -681,7 +681,7 @@ function rudeKur(tuval) {
     hisset(s, dt);
     haller(s, dt);
     bicimDene(s, dt);
-    zaman += dt * (sakin ? 0 : d.K ? 1 + d.E : .45 * (ruh.sarki?.hiz || 1) + 1.5 * itis + .4 * d.U + .25 * d.M + .2 * d.V + .25 * ruh.enerji * ruh.guc + .9 * d.A) * (1 - .55 * d.B) * (1 - .5 * Math.max(0, d.I));
+    zaman += dt * (sakin ? 0 : d.K ? 1 + d.E : .45 * (ruh.sarki?.hiz || 1) + .5 * itis + .4 * d.U + .25 * d.M + .2 * d.V + .25 * ruh.enerji * ruh.guc + .9 * d.A) * (1 - .55 * d.B) * (1 - .5 * Math.max(0, d.I));
     if (kalpAni >= 0) {
       const x = (s - kalpAni) / 1000;
       if (x < KALP_SURE) kalpSahnesi(x); else sifirla();

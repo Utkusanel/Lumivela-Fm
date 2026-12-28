@@ -58,12 +58,24 @@ window.panel = (() => {
     setTimeout(() => { delete d.dataset.emin; d.textContent = "Sil"; }, 4000);
   });
 
+  // kisiler: [{ id, ad }] verilirse notlar kişiye göre ayrı yazılır, ozel o kişilerin notlarıdır: { id: [not] }.
   // Şarkının sanatçısı, adı ve notları. zambakli null ise zambak seçeneği çıkmaz. Not alanında her satır ayrı bir nottur.
   const DUYGULAR = [["", "Seçilmedi"], ["mutluluk", "Mutluluk"], ["huzur", "Huzur"], ["huzun", "Hüzün"], ["sinir", "Sinir"]];
-  function alanlar(ad, notlar, zambakli = false, mod = "", evrenli = false) {
+  const kimeSec = kisiler => {
+    const s = document.createElement("select");
+    s.append(new Option("Herkes", ""), ...kisiler.map(p => new Option("Yalnızca " + p.ad, p.id)));
+    return s;
+  };
+  function alanlar(ad, notlar, zambakli = false, mod = "", evrenli = false, kisiler = [], ozel = {}) {
     const i = ad.indexOf(" - "), etiket = (yazi, e) => { const l = document.createElement("label"); l.append(yazi, e); return l; };
     const giris = deger => Object.assign(document.createElement("input"), { value: deger, maxLength: 120, autocomplete: "off" });
     const sanatci = giris(i < 0 ? "" : ad.slice(0, i)), sarki = giris(i < 0 ? ad : ad.slice(i + 3)), not = Object.assign(document.createElement("textarea"), { rows: 3, maxLength: 1500, value: notlar.join("\n") });
+    // Kime seçimi değişince kutu o kişinin notlarını gösterir, yazılanlar kaybolmaz.
+    const kime = kimeSec(kisiler), taslak = { "": not.value, ...Object.fromEntries(kisiler.map(p => [p.id, (ozel[p.id] || []).join("\n")])) };
+    let secili = "";
+    const sakla = () => { taslak[secili] = not.value; };
+    kime.onchange = () => { sakla(); secili = kime.value; not.value = taslak[secili]; };
+    const satirla = m => m.split("\n").map(n => n.replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean);
     const zambak = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!zambakli }), kutucuk = etiket("Bu şarkı boyunca Rude zambak olsun", zambak);
     kutucuk.className = "secim";
     const evren = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!evrenli }), evrenKutusu = etiket("İkimizin şarkısı: ışığı Miles ve Gwen'in renklerine ayrılsın", evren);
@@ -74,7 +86,7 @@ window.panel = (() => {
     duygu.onchange = () => { oneri.hidden = true; };
     const duyguKutusu = etiket("Duygusu", duygu);
     duyguKutusu.append(oneri);
-    return { dugumler: [etiket("Sanatçı", sanatci), etiket("Şarkı", sarki), duyguKutusu, etiket("Başlayınca Rude ne yazsın? Her satır ayrı bir not, her çalışta biri çıkar. Boş kalabilir.", not), ...(zambakli === null ? [] : [kutucuk, evrenKutusu])],
+    return { dugumler: [etiket("Sanatçı", sanatci), etiket("Şarkı", sarki), duyguKutusu, ...(kisiler.length ? [etiket("Not kime özel?", kime)] : []), etiket("Başlayınca Rude ne yazsın? Her satır ayrı bir not, her çalışta biri çıkar. Boş kalabilir.", not), ...(zambakli === null ? [] : [kutucuk, evrenKutusu])],
       // Sesten gelen tahmin. Elle seçilene dokunmaz.
       async oner(is) {
         if (duygu.value) return;
@@ -88,8 +100,9 @@ window.panel = (() => {
         oneri.textContent = t.emin ? "Rude'un tahmini. Yanlışsa değiştir." : `Rude kararsız: ${adi(t.mod)} ya da ${adi(t.ikinci)} olabilir. Sen seç.`;
       },
       oku() {
+        sakla();
         const s = sanatci.value.trim().replaceAll(" - ", "-"), a = sarki.value.trim();
-        return { ad: s ? `${s} - ${a}` : a, bos: !a, notlar: not.value.split("\n").map(n => n.replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean), zambak: zambak.checked, evren: evren.checked, mod: duygu.value };
+        return { ad: s ? `${s} - ${a}` : a, bos: !a, notlar: satirla(taslak[""]), ozel: Object.fromEntries(kisiler.map(p => [p.id, satirla(taslak[p.id])])), zambak: zambak.checked, evren: evren.checked, mod: duygu.value };
       } };
   }
   // Duygu modeli büyüktür, yalnızca ilk şarkı seçilince iner.
@@ -101,7 +114,7 @@ window.panel = (() => {
     a.onloadedmetadata = () => bit(true); a.onerror = () => bit(false); a.preload = "metadata"; a.src = u;
   });
   // Dosya seçme alanı. zambak null ise zambak seçeneği çıkmaz. secilen() seçilenleri verir, bosalt() temizler, cikar(dosya) birini çıkarır.
-  function secici({ dosya, liste, yolla, durum, zambak }) {
+  function secici({ dosya, liste, yolla, durum, zambak, kisiler = () => [] }) {
     let secilen = [], sira = Promise.resolve();
     function secileniCiz() {
       liste.replaceChildren(...secilen.map(s => {
@@ -123,7 +136,7 @@ window.panel = (() => {
         if (!TUR[uz]) atlanan.push(d.name + " (ses dosyası değil)");
         else if (d.size > 25 * 1048576) atlanan.push(d.name + " (25 MB'tan büyük)");
         else if (!await calinir(d)) atlanan.push(d.name + " (bozuk ya da çalınamıyor)");
-        else secilen.push({ dosya: d, uz, alan: alanlar(d.name.normalize("NFC").slice(0, -uz.length - 1).trim(), [], zambak) });
+        else secilen.push({ dosya: d, uz, alan: alanlar(d.name.normalize("NFC").slice(0, -uz.length - 1).trim(), [], zambak, "", false, kisiler()) });
       }
       // Şarkılar sırayla dinlenir. Beklemeden de eklenebilir, o zaman duygusu seçilmemiş kalır.
       // Model yaklaşık 50 MB, yalnızca master'da iner. Dinleyicinin mobil verisine dokunmaz.
@@ -133,5 +146,5 @@ window.panel = (() => {
     };
     return { secilen: () => secilen, bekle: () => sira, bosalt() { secilen = []; secileniCiz(); }, cikar(d) { secilen = secilen.filter(s => s.dosya !== d); secileniCiz(); } };
   }
-  return { rastgele, oge, dugme, silDugmesi, alanlar, DUYGULAR, TUR, secici };
+  return { rastgele, oge, dugme, silDugmesi, alanlar, kimeSec, DUYGULAR, TUR, secici };
 })();

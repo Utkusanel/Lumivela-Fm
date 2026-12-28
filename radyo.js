@@ -29,7 +29,8 @@ function sarkiyiGoster() {
 
 // Sesli mesaj sırasında müziği yumuşakça kısar, sonra geri açar.
 function sesiUygula() {
-  muzik.volume = kisma * uykuSes;
+  muzik.volume = kisma * uykuSes * sesAyari;
+  anons.volume = sesAyari;
 }
 setInterval(() => {
   const hedef = konusuyor ? KISIK : 1;
@@ -37,6 +38,20 @@ setInterval(() => {
   kisma = Math.abs(hedef - kisma) < 0.05 ? hedef : kisma + Math.sign(hedef - kisma) * 0.05;
   sesiUygula();
 }, 40);
+
+// Ses ayarı cihazda kalır. iPhone sitenin sesi değiştirmesine izin vermez, orada ayar görünmez.
+let sesAyari = 1;
+function sesAyarla() {
+  const deger = $("ses").value;
+  sesAyari = (deger / 100) ** 2;   // Kulak sesi böyle eşit adımlarla duyar.
+  $("ses").style.setProperty("--dolu", deger + "%");
+  $("ses").setAttribute("aria-valuetext", `Yüzde ${deger}`);
+  sesiUygula();
+}
+$("ses").oninput = () => {
+  sesAyarla();
+  try { localStorage.setItem("lumivela-ses", $("ses").value); } catch { /* yok */ }
+};
 
 // Uyku modu: süre dolmadan bir dakika önce Rude iyi geceler der, müzik yavaşça kısılır, sonra radyo durur.
 const UYKU_DK = 30, KISILMA = 60000;
@@ -64,6 +79,13 @@ function uykuBak() {
   else if (!kesilmez && kapat) kapat();
 }
 setInterval(uykuBak, 1000);
+{
+  const a = new Audio();
+  a.volume = .5;
+  $("ses-alan").hidden = a.volume !== .5;
+  try { $("ses").value = localStorage.getItem("lumivela-ses") ?? 100; } catch { /* yok */ }
+  sesAyarla();
+}
 
 // Duygular. Seçilince yalnızca o duygudaki şarkılar çalar, seçim cihazda kalır.
 const DUYGULAR = [["", "Hepsi"], ["mutluluk", "Mutluluk"], ["huzur", "Huzur"], ["huzun", "Hüzün"], ["sinir", "Sinir"]];
