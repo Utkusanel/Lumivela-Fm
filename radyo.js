@@ -244,12 +244,17 @@ async function analizEt() {
     if (!iptal()) rude.sarki(calan.url, null, calan.mod);
   }
 }
+let vurusKare = 0;
 rude.dinle(() => {
   if (muzik.paused || !muzik.currentTime) return null;
   const t = muzik.currentTime;
   if (!analiz) return [.3 + .2 * Math.sin(t * 2.1), .3 + .15 * Math.sin(t * 1.3), .2];
   const f = Math.min(analiz.bant[0].length - 1, Math.floor(t * analiz.kare));
-  return analiz.bant.map(b => b[f]);
+  // Son bakıştan bu yana gelen en güçlü vuruş. İleri sarınca aradakiler sayılmaz.
+  let vurus = 0;
+  if (f - vurusKare > 0 && f - vurusKare < 8) for (let i = vurusKare + 1; i <= f; i++) vurus = Math.max(vurus, analiz.vurus[i]);
+  vurusKare = f;
+  return [...analiz.bant.map(b => b[f]), vurus];
 });
 
 // Şarkının o anki duygusu. Duraklatınca Rude kaldığı duyguda bekler.

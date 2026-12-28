@@ -67,6 +67,26 @@ const sesAnalizi = (() => {
     });
   }
 
+  // Tek tek vuruşlar: sesin aniden yükseldiği kareler. Yeri vuruşta, değeri gücü (0-1), öteki kareler 0.
+  function vuruslar(bant) {
+    const adet = bant[0].length, artis = new Float32Array(adet), cikan = new Float32Array(adet);
+    for (let f = 2; f < adet; f++) bant.forEach((b, n) => { artis[f] += Math.max(0, b[f] - b[f - 2]) * [1, .8, .6][n]; });
+    let son = -99, toplam = 0;
+    const ARA = Math.round(KARE * .3), EN = KARE;   // Çevresindeki birer saniyeye göre belirgin olan vuruştur, sakin şarkıda da bulunur.
+    for (let f = 0; f < Math.min(EN, adet); f++) toplam += artis[f];
+    for (let f = 0; f < adet; f++) {
+      if (f + EN < adet) toplam += artis[f + EN];
+      if (f > EN) toplam -= artis[f - EN - 1];
+      const orta = toplam / (2 * EN + 1), x = artis[f];
+      if (x < .12 || x < orta * 1.7 || f - son < ARA) continue;
+      // Yakınında daha güçlüsü varsa o sayılır, küçük tıkırtılar geçilir.
+      if (artis.subarray(f + 1, f + ARA).some(y => y > x * 1.15)) continue;
+      cikan[f] = Math.min(1, .3 + x * .6);
+      son = f;
+    }
+    return cikan;
+  }
+
   // iptal(): şarkı değiştiyse true döner. Sonuç yoksa null.
   return async function (url, sure, iptal) {
     if (!(sure < EN_UZUN) || !window.OfflineAudioContext) return null;
@@ -93,6 +113,6 @@ const sesAnalizi = (() => {
     }
     // Vuruş: o saniyedeki ani ses yükselişlerinin toplamı. Hareketli şarkıda çok, ağır şarkıda az.
     for (let f = 1; f < adet; f++) for (const b of bant) anlar[Math.floor(f / KARE)].vurus += Math.max(0, b[f] - b[f - 1] - .04) / 4;
-    return { bant, kare: KARE, duygu: duygular(anlar) };
+    return { bant, vurus: vuruslar(bant), kare: KARE, duygu: duygular(anlar) };
   };
 })();
