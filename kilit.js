@@ -194,17 +194,21 @@ window.site = (() => {
   const silindi = s => kisiler.some(p => p.id === s.ekleyen && p.ekler.some(e => e.tur === "sil" && e.url === s.url));
   const bekleyenler = sarkilar => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "sarki" && !sarkilar.some(s => s.url === e.url))
     .map(e => ({ ad: String(e.ad).slice(0, 250), url: e.url, mod: ["mutluluk", "huzur", "huzun", "sinir"].includes(e.mod) ? e.mod : "", parca: e.parca, ekleyen: p.id }))).filter(s => !silindi(s));
-  const eklenenNotlar = url => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "not" && e.url === url).map(e => ({ no: e.no, metin: String(e.metin).slice(0, 300), zaman: +e.zaman || 0, an: Number.isFinite(e.an) ? e.an : null, benim: !!kasa === (e.kimden === "master"), p }))).sort((a, b) => a.zaman - b.zaman);
+  const eklenenNotlar = url => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "not" && e.url === url).map(e => ({ no: e.no, metin: String(e.metin).slice(0, 300), zaman: +e.zaman || 0, an: Number.isFinite(e.an) ? e.an : null, okundu: !!p.okunan?.has(e.no), benim: !!kasa === (e.kimden === "master"), p }))).sort((a, b) => a.zaman - b.zaman);
   // Şarkılar üzerinden notlaşma. Not kişinin kanalında durur, master'ınki kimden: "master" taşır.
   const notYolla = (p, url, metin, an) => ekYaz(p, { [crypto.randomUUID()]: { tur: "not", url, metin, zaman: Date.now(), ...(an == null ? {} : { an }), ...(kasa ? { kimden: "master" } : {}) } });
-  // Sohbet oturumluktur. Biri radyoyu açtığında öteki orada değilse, önceki oturumda okunmuş notlar silinir. Okunmamış not okunana kadar durur.
+  // Sohbet oturumluktur. Biri radyoyu açtığında öteki orada değilse, önceki oturumda okunmuş notlar silinir. Okunmamış not okunana kadar, şarkının bir anına bırakılan not ise hep durur.
   async function sohbetTemizle() {
     const once = Date.now();
+    await ekleriOku();
     await Promise.all(kisiler.map(async p => {
       try {
+        const okundu = await kanalIste(p.ek, "/okundu") || {};
+        p.okunan = new Set(Object.keys(okundu));
         await durumOku(p);
         if (durumMetni(p).acik) return;
-        const okunan = Object.entries(await kanalIste(p.ek, "/okundu") || {}).filter(([, z]) => z < once).map(([no]) => no);
+        // İçeriği bilinmeyen kayda dokunulmaz, kalıcı bir not olabilir.
+        const okunan = Object.entries(okundu).filter(([no, z]) => z < once && p.ekler.some(e => e.no === no && !Number.isFinite(e.an))).map(([no]) => no);
         if (!okunan.length) return;
         const bos = Object.fromEntries(okunan.map(no => [no, null]));
         await ekYaz(p, bos);

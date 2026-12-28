@@ -9,8 +9,8 @@
 
   const oge = (ad, ozellik, ...ic) => { const e = Object.assign(document.createElement(ad), ozellik); e.append(...ic.filter(x => x || x === 0)); return e; };
   const notlar = s => S?.notlar(s.url) || [];
-  const yeniler = s => notlar(s).filter(n => !n.benim && n.zaman > (gorulen[s.url] || 0) && !duyulan.has(n.no));
-  // Okunan notlar karşı tarafa da bildirilir. Sohbet sonraki oturumda bunlara göre silinir.
+  const yeniler = s => notlar(s).filter(n => !n.benim && !n.okundu && n.zaman > (gorulen[s.url] || 0) && !duyulan.has(n.no));
+  // Okunan notlar karşı tarafa da bildirilir. Sohbet sonraki oturumda bunlara göre silinir, şarkının anına bırakılanlar kalır.
   const bildirilen = new Set();
   function bildir(l) {
     const okunan = l.filter(n => !n.benim && !bildirilen.has(n.no));
@@ -198,22 +198,46 @@
   };
   window.notAnlari = () => calan ? notlar(calan).filter(n => n.an != null) : [];
   // Çalan şarkı bir notun anına gelince Rude onu söyler. İleri ya da geri sarınca atlanan anlar sayılmaz.
-  let sonBakis = { url: "", t: 0 };
-  window.aniBak = () => {
-    window.notKutusu();
-    const t = muzik.currentTime, { url, t: once } = sonBakis;
-    sonBakis = { url: calan.url, t };
-    if (document.hidden || document.body.classList.contains("master")) return;
-    const bas = url === calan.url ? once : t < 3 ? -1 : t;
-    if (t <= bas || t - bas > 4) return;
-    const n = window.notAnlari().findLast(n => !n.benim && n.an > bas && n.an <= t);
-    if (n) window.aniSoyle(S.master ? `${n.kisi.ad}: ${n.metin}` : n.metin, () => {
+  // Ekran kapalıyken ya da Yönet açıkken geçen not kaçmaz, dönünce söylenir.
+  let sonBakis = { url: "", t: 0, z: 0 };
+  const kacan = new Map(), siradaki = new Set();
+  function anSoyle(n, on = "") {
+    if (siradaki.has(n.no)) return;
+    siradaki.add(n.no);
+    window.aniSoyle(on + (S.master ? `${n.kisi.ad}: ${n.metin}` : n.metin), () => {
+      siradaki.delete(n.no);
       // Rude'dan duyulan not okunmuş sayılır.
       duyulan.add(n.no);
-      try { localStorage.setItem(DUYULDU, JSON.stringify([...duyulan].slice(-200))); } catch { /* yok */ }
+      try { localStorage.setItem(DUYULDU, JSON.stringify([...duyulan].slice(-2000))); } catch { /* yok */ }
       bildir([n]);
       isaret();
     });
+  }
+  // Okunmamış notu olan şarkı sıranın başına geçer. Her not şarkısını bir kez öne alır.
+  const cekilen = new Set();
+  window.notluOne = () => {
+    if (!S || !yayin || !kuyruk.length) return;
+    const s = yayin.sarkilar.find(s => s.url !== calan?.url && yeniler(s).some(n => !cekilen.has(n.no)));
+    if (!s || kuyruk[0].url === s.url) return;
+    kuyruk = [s, ...kuyruk.filter(x => x.url !== s.url)];
+    return true;
+  };
+  window.notluBasladi = () => { if (S) yeniler(calan).forEach(n => cekilen.add(n.no)); };
+  window.aniBak = () => {
+    window.notKutusu();
+    const t = muzik.currentTime, z = Date.now(), { url, t: once } = sonBakis, gecen = (z - sonBakis.z) / 1000 + 2;
+    sonBakis = { url: calan.url, t, z };
+    const kapali = document.hidden || document.body.classList.contains("master");
+    if (!kapali && kacan.size) {
+      for (const [no, [n, ad]] of kacan) if (!duyulan.has(no)) anSoyle(n, `Az önce "${ad}" çalarken bir not geçti. `);
+      kacan.clear();
+    }
+    // Ekran kapalıyken bakışlar seyrekleşir, o yüzden aralık geçen gerçek süreyle ölçülür.
+    const bas = url === calan.url ? once : t < Math.max(3, Math.min(gecen, 90)) ? -1 : t;
+    if (t <= bas || t - bas > gecen) return;
+    const gelen = window.notAnlari().filter(n => !n.benim && n.an > bas && n.an <= t).sort((a, b) => a.an - b.an);
+    if (!kapali) gelen.forEach(n => anSoyle(n));
+    else for (const n of gelen) if (yeniler(calan).some(y => y.no === n.no)) kacan.set(n.no, [n, calan.ad]);
   };
 
   // Çalan şarkıya o sırada gelen notu Rude beklemeden söyler.
@@ -247,6 +271,7 @@
     }
     isaret();
     window.notKutusu();
+    if (window.notluOne()) cekirdek?.hazirla(kuyruk[0].url);
   };
   // Notlaşırken sık, yoksa seyrek bakılır. Ekran kapalıyken hiç bakılmaz.
   function bakisKur() {

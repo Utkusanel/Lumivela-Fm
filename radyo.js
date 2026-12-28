@@ -141,12 +141,12 @@ function karistir(liste) {
 }
 
 // Şarkıya yazılan not, o şarkı başlayınca söylenir. Birden çok not varsa her çalışta sıradaki gelir.
-let sarkiNotu = null, notBekliyor = false, notSoylendi = null;
+let sarkiNotu = null, notBekliyor = false, notSoyluyor = false;
+const anlar = [];
 const notSira = new Map();
 function notuHazirla() {
   const n = calan.notlar || [], i = notSira.get(calan.url) || 0;
   sarkiNotu = n.length ? n[i % n.length] : null;
-  notSoylendi = null;
   notSira.set(calan.url, i + 1);
   if (calan.zambak) rude.zambakOr();
   else rude.zambak(false);
@@ -175,9 +175,12 @@ const anonsIste = async acilis => {
   if (!acilis && sarkiNotu && !window.site?.bekleyen()) {
     const metin = sarkiNotu;
     sarkiNotu = null;
-    notSoylendi?.();
-    notSoylendi = null;
     return { metin, url: null, nadir: false };
+  }
+  if (!acilis && anlar.length && !window.site?.bekleyen()) {
+    const { metin, bitti } = anlar.shift();
+    bitti();
+    return { metin, url: null, nadir: false, an: true };
   }
   try {
     if (cekirdek) return await cekirdek.anons(acilis, KALP_DENEME, dinlenen / 3600, calan);
@@ -187,12 +190,11 @@ const anonsIste = async acilis => {
 };
 
 // Radyonun bu açılışta çaldığı süre, saniye. Duraklatma, uyku ve ileri sarma sayılmaz.
-// Şarkının bir anına bırakılmış not tam o anda söylenir. Rude başka bir şey söylüyorsa ona yer açar.
+// Şarkının bir anına bırakılmış not tam o anda söylenir. Rude başka bir şey söylüyorsa ona yer açar, başka bir not söylüyorsa sırasını bekler.
 window.aniSoyle = (metin, bitti) => {
-  sarkiNotu = metin;
-  notSoylendi = bitti;
+  anlar.push({ metin, bitti });
   if (!mesgul) konus();
-  else if (!kesilmez && kapat) kapat();
+  else if (!kesilmez && !notSoyluyor && kapat) kapat();
 };
 
 let dinlenen = 0, sonYer = 0, sonAn = 0;
@@ -320,6 +322,7 @@ async function konus(acilis = false) {
     const a = await anonsIste(acilis);
     if (!a) return;
     kesilmez = a.nadir || !!a.ozel;
+    notSoyluyor = !!a.an;
     // Son harf oturduktan sonra rahat okuma payı.
     const { sure: yazma, sozler } = yaz(a.metin, a.nadir);
     let okuma = yazma + 3500 + a.metin.split(" ").length * 420;
@@ -346,8 +349,8 @@ async function konus(acilis = false) {
     kapat = null;
     $("yazi").classList.remove("acik");
     rude.sus();
-    mesgul = konusuyor = kesilmez = false;
-    if (sirada || sarkiNotu || geceSoz === "bekliyor" || window.site?.bekleyen()) { sirada = false; konus(); }
+    mesgul = konusuyor = kesilmez = notSoyluyor = false;
+    if (sirada || sarkiNotu || anlar.length || geceSoz === "bekliyor" || window.site?.bekleyen()) { sirada = false; konus(); }
   }
 }
 
@@ -368,7 +371,9 @@ function sesIzniAl() {
 function sarkiCal() {
   if (!yayin.sarkilar.length) return;
   if (!kuyruk.length) kuyruk = karistir(yayin.sarkilar);
+  window.notluOne?.();
   calan = kuyruk.shift();
+  window.notluBasladi?.();
   notuHazirla();
   sarkiyiGoster();
   if (window.site && "mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({
@@ -392,6 +397,7 @@ async function baslat(url) {
   muzik.src = url;
   // Sıradaki şarkı baştan hazır dursun, ekran kapalıyken geçişte beklenmesin.
   if (!kuyruk.length) kuyruk = karistir(yayin.sarkilar);
+  window.notluOne?.();
   cekirdek?.hazirla(kuyruk[0].url);
   if (!duraklatildi) muzik.play().catch(() => {});
 }
@@ -403,7 +409,7 @@ function sonraki() {
     sayac = 0;
     // Açık mesaj yeni şarkınınkine yer açar. Nadir kalp ise yarıda kesilmez.
     if (!mesgul) konus();
-    else if (!kesilmez) { sirada = true; if (kapat) kapat(); }
+    else if (!kesilmez && !notSoyluyor) { sirada = true; if (kapat) kapat(); }
   }
 }
 
