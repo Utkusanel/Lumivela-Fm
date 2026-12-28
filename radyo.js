@@ -362,7 +362,8 @@ function durumYaz() {
   rude.uyu((!basladi || duraklatildi) && !karsiliyor);
   document.body.classList.toggle("kapali", !basladi);
   window.cihaz?.caliyor(basladi && !duraklatildi && !!calan);
-  window.cihaz?.bilgi?.(calan?.ad || "", calan?.sanatci || "", calan?.mod || "", mod);
+  // Telefon uygulamasının widget'ı bunları gösterir.
+  window.cihaz?.bilgi?.(JSON.stringify({ ad: calan?.ad || "", sanatci: calan?.sanatci || "", mod: calan?.mod || "", secili: mod, modlar: [...new Set((yayin?.sarkilar || []).map(s => s.mod).filter(Boolean))] }));
   window.site?.durum(basladi && !duraklatildi && !!calan, calan);
   $("oynat").textContent = !basladi || duraklatildi ? "Başlat" : "Duraklat";
 }
