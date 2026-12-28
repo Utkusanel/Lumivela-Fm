@@ -194,9 +194,9 @@ window.site = (() => {
   const silindi = s => kisiler.some(p => p.id === s.ekleyen && p.ekler.some(e => e.tur === "sil" && e.url === s.url));
   const bekleyenler = sarkilar => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "sarki" && !sarkilar.some(s => s.url === e.url))
     .map(e => ({ ad: String(e.ad).slice(0, 250), url: e.url, mod: ["mutluluk", "huzur", "huzun", "sinir"].includes(e.mod) ? e.mod : "", parca: e.parca, ekleyen: p.id }))).filter(s => !silindi(s));
-  const eklenenNotlar = url => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "not" && e.url === url).map(e => ({ no: e.no, metin: String(e.metin).slice(0, 300), zaman: +e.zaman || 0, benim: !!kasa === (e.kimden === "master"), p }))).sort((a, b) => a.zaman - b.zaman);
+  const eklenenNotlar = url => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "not" && e.url === url).map(e => ({ no: e.no, metin: String(e.metin).slice(0, 300), zaman: +e.zaman || 0, an: Number.isFinite(e.an) ? e.an : null, benim: !!kasa === (e.kimden === "master"), p }))).sort((a, b) => a.zaman - b.zaman);
   // Şarkılar üzerinden notlaşma. Not kişinin kanalında durur, master'ınki kimden: "master" taşır.
-  const notYolla = (p, url, metin) => ekYaz(p, { [crypto.randomUUID()]: { tur: "not", url, metin, zaman: Date.now(), ...(kasa ? { kimden: "master" } : {}) } });
+  const notYolla = (p, url, metin, an) => ekYaz(p, { [crypto.randomUUID()]: { tur: "not", url, metin, zaman: Date.now(), ...(an == null ? {} : { an }), ...(kasa ? { kimden: "master" } : {}) } });
   // Sohbet oturumluktur. Biri radyoyu açtığında öteki orada değilse, önceki oturumda okunmuş notlar silinir. Okunmamış not okunana kadar durur.
   async function sohbetTemizle() {
     const once = Date.now();
@@ -227,7 +227,7 @@ window.site = (() => {
     return metin + Object.entries(ozel).map(([b, l]) => `\n[${b}]\n${l.join("\n")}\n`).join("");
   }
   function birlestir({ sarkilar, ...x }) {
-    return { ...x, sarkilar: [...sarkilar.filter(s => !silindi(s)), ...bekleyenler(sarkilar)].map(s => ({ ...s, notlar: [...s.notlar || [], ...kisi?.ozel?.notlar?.[s.url] || [], ...eklenenNotlar(s.url).filter(n => !n.benim).map(n => kasa ? `${n.p.ad}: ${n.metin}` : n.metin)] })) };
+    return { ...x, sarkilar: [...sarkilar.filter(s => !silindi(s)), ...bekleyenler(sarkilar)].map(s => ({ ...s, notlar: [...s.notlar || [], ...kisi?.ozel?.notlar?.[s.url] || [], ...eklenenNotlar(s.url).filter(n => !n.benim && n.an == null).map(n => kasa ? `${n.p.ad}: ${n.metin}` : n.metin)] })) };
   }
   const sesDeposu = async () => { try { return await caches.open(SES_DEPO); } catch { return null; } };
   const sesSil = async (p, url) => {
@@ -444,10 +444,10 @@ window.site = (() => {
       ikimiz: () => ikimizMetni,
       kisiler: () => kisiler.map(p => ({ id: p.id, ad: p.ad })),
       notlar: url => eklenenNotlar(url).map(({ p, ...n }) => ({ ...n, kisi: { id: p.id, ad: p.ad } })),
-      yolla: async (url, metin, id) => {
+      yolla: async (url, metin, id, an) => {
         const p = kisi || kisiler.find(x => x.id === id);
         if (!p) throw new Error("Önce Yönet'ten bir kişi ekle.");
-        await notYolla(p, url, metin);
+        await notYolla(p, url, metin, an);
       },
       okundu: l => Promise.all(kisiler.map(async p => {
         const benimki = l.filter(n => n.kisi.id === p.id);

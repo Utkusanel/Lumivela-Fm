@@ -1,29 +1,38 @@
 // Sağ üstteki saydam menü: şarkılar ve notlaşma, uyku modu, çıkış.
 // Notlar şarkıya yazılır. Karşı tarafın notunu Rude da o şarkı başlayınca söyler.
 (() => {
-  const S = window.site?.sohbet, kutu = $("menu"), GORULDU = "lumivela-gorulen-notlar";
+  const S = window.site?.sohbet, kutu = $("menu"), GORULDU = "lumivela-gorulen-notlar", DUYULDU = "lumivela-duyulan-notlar";
   let acikSarki = null, taslak = {}, kime = "", bakis = 0;
-  let gorulen = {};
+  let gorulen = {}, duyulan = new Set();
+  try { duyulan = new Set(JSON.parse(localStorage.getItem(DUYULDU))); } catch { /* yok */ }
   try { gorulen = JSON.parse(localStorage.getItem(GORULDU)) || {}; } catch { /* yok */ }
 
   const oge = (ad, ozellik, ...ic) => { const e = Object.assign(document.createElement(ad), ozellik); e.append(...ic.filter(x => x || x === 0)); return e; };
   const notlar = s => S?.notlar(s.url) || [];
-  const yeniler = s => notlar(s).filter(n => !n.benim && n.zaman > (gorulen[s.url] || 0));
+  const yeniler = s => notlar(s).filter(n => !n.benim && n.zaman > (gorulen[s.url] || 0) && !duyulan.has(n.no));
   // Okunan notlar karşı tarafa da bildirilir. Sohbet sonraki oturumda bunlara göre silinir.
   const bildirilen = new Set();
+  function bildir(l) {
+    const okunan = l.filter(n => !n.benim && !bildirilen.has(n.no));
+    if (!okunan.length) return;
+    okunan.forEach(n => bildirilen.add(n.no));
+    S.okundu(okunan).catch(() => okunan.forEach(n => bildirilen.delete(n.no)));
+  }
   function gorulduYap(s) {
     if (document.hidden) return;
-    const okunan = notlar(s).filter(n => !n.benim && !bildirilen.has(n.no));
-    if (okunan.length) {
-      okunan.forEach(n => bildirilen.add(n.no));
-      S.okundu(okunan).catch(() => okunan.forEach(n => bildirilen.delete(n.no)));
-    }
+    bildir(notlar(s));
     const son = notlar(s).at(-1)?.zaman || 0;
     if (son <= (gorulen[s.url] || 0)) return;
     gorulen[s.url] = son;
     try { localStorage.setItem(GORULDU, JSON.stringify(gorulen)); } catch { /* yok */ }
   }
-  const isaret = () => $("durum").classList.toggle("yeni", !!yayin?.sarkilar.some(s => yeniler(s).length));
+  // Okunmamış not biriktikçe radyonun adı daha çok parlar. Her not biraz daha az ekler ki göz yormasın.
+  function isaret() {
+    const n = yayin ? yayin.sarkilar.reduce((t, s) => t + yeniler(s).length, 0) : 0;
+    $("durum").classList.toggle("yeni", !!n);
+    $("radyo").classList.toggle("parlak", !!n);
+    $("radyo").style.setProperty("--parla", (1 - .8 ** n).toFixed(3));
+  }
 
   function liste() {
     const l = oge("ul", { id: "menu-sarkilar" }, ...yayin.sarkilar.map(s => {
@@ -53,7 +62,7 @@
   function konusma(s) {
     const k = S.kisiler();
     return oge("ol", { id: "menu-notlar" }, ...(notlar(s).length ? notlar(s).map(n => oge("li", { className: n.benim ? "benim" : "" }, oge("p", {}, n.metin),
-      oge("div", {}, oge("small", {}, (S.master && (k.length > 1 || !n.benim) ? (n.benim ? n.kisi.ad + " için, " : n.kisi.ad + ", ") : "") + ne(n.zaman)), n.benim ? silDugmesi(s, n) : "")))
+      oge("div", {}, oge("small", {}, (S.master && (k.length > 1 || !n.benim) ? (n.benim ? n.kisi.ad + " için, " : n.kisi.ad + ", ") : "") + ne(n.zaman) + (n.an != null ? `, ${sure(n.an)} anında` : "")), n.benim ? silDugmesi(s, n) : "")))
       : [oge("li", { className: "bos" }, S.master ? "Bu şarkıda henüz not yok." : "Bu şarkıda henüz not yok. İlkini sen yaz.")]));
   }
   function ac(s) {
@@ -105,12 +114,114 @@
   addEventListener("keydown", o => { if (o.key === "Escape" && !kutu.hidden) kapa(); });
   addEventListener("pointerdown", o => { if (!kutu.hidden && !o.target.closest("#mod")) menu(false); });
 
+  // Rude'a fısıldanan not: "Not bırak"a basıldığı andaki şarkıya ve saniyeye düşer. Karşı taraf o ana gelince Rude söyler.
+  const birak = $("not-birak"), fisilti = $("fisilti"), fMetin = $("fisilti-metin");
+  let fYer = null, fMesaj = 0;
+  window.notYaziliyor = () => !fisilti.hidden;
+  window.notKutusu = () => { birak.hidden = !fisilti.hidden || !(basladi && calan && !muzik.loop && S?.kisiler().length); };
+  // Yazı büyüdükçe harfler Rude'un yazısı gibi küçülür.
+  function sigdir() {
+    let punto = Math.min(32, 19 + innerWidth / 100);
+    do fMetin.style.fontSize = punto + "px"; while (fMetin.scrollHeight > fMetin.clientHeight + 1 && --punto > 16);
+  }
+  birak.onclick = () => {
+    fYer = { url: calan.url, an: Math.round(muzik.currentTime * 10) / 10 };
+    const k = S.kisiler();
+    if (!k.some(p => p.id === kime)) kime = k[0].id;
+    const an = $("fisilti-an");
+    an.replaceChildren(sure(fYer.an) + " anına");
+    if (S.master && k.length > 1) {
+      const sec = oge("select", { ariaLabel: "Kime", onchange() { kime = sec.value; } }, ...k.map(p => new Option(p.ad + " için", p.id)));
+      sec.value = kime;
+      an.prepend(sec);
+    }
+    fMetin.value = $("fisilti-durum").textContent = "";
+    fisilti.hidden = false;
+    document.body.classList.add("fisilti");
+    // Rude o sırada konuşuyorsa susar, yer yazana kalır.
+    if (mesgul && !kesilmez && kapat) kapat();
+    window.notKutusu();
+    sigdir();
+    fMetin.focus();
+  };
+  function fKapat() {
+    fisilti.hidden = true;
+    document.body.classList.remove("fisilti");
+    window.notKutusu();
+    if (notBekliyor) { notBekliyor = false; konus(); }
+  }
+  fMetin.oninput = () => { sigdir(); $("fisilti-durum").textContent = ""; };
+  fMetin.onkeydown = o => {
+    if (o.key === "Enter" && !o.isComposing) { o.preventDefault(); fisilti.requestSubmit(); }
+    if (o.key === "Escape") { o.stopPropagation(); fKapat(); birak.focus(); }
+  };
+  $("fisilti-vazgec").onclick = fKapat;
+  // Harfler tek tek Rude'un içine çekilir.
+  async function icineCek(metin) {
+    if (SAKIN) return;
+    const k = fMetin.getBoundingClientRect(), r = $("rude").getBoundingClientRect(), hx = r.left + r.width / 2, hy = r.top + r.height / 2;
+    const kopya = oge("div", { id: "ucan", ariaHidden: "true" }), harfler = [];
+    kopya.style.cssText = `left:${k.left}px;top:${k.top}px;width:${k.width}px;font-size:${fMetin.style.fontSize}`;
+    for (const s of metin.split(" ")) {
+      const kelime = oge("span", {}, ...(metin.length > 90 ? [s] : [...s]).map(h => { const e = oge("span", {}, h); harfler.push(e); return e; }));
+      kopya.append(kelime, " ");
+    }
+    document.body.append(kopya);
+    fMetin.style.visibility = "hidden";
+    const yerler = harfler.map(e => e.getBoundingClientRect()), ara = Math.min(28, 700 / harfler.length);
+    rude.konus([[300, 900 + harfler.length * ara]]);
+    await Promise.all(harfler.map((e, i) => e.animate([
+      { transform: "none", opacity: 1 },
+      { opacity: 1, offset: .7 },
+      { transform: `translate(${hx - yerler[i].left - yerler[i].width / 2}px,${hy - yerler[i].top - yerler[i].height / 2}px) scale(.15)`, opacity: 0 },
+    ], { duration: 850, delay: i * ara, easing: "cubic-bezier(.55,0,.75,.35)", fill: "forwards" }).finished)).catch(() => {});
+    kopya.remove();
+    fMetin.style.visibility = "";
+    rude.sus();
+  }
+  fisilti.onsubmit = async o => {
+    o.preventDefault();
+    const metin = fMetin.value.replace(/\s+/g, " ").trim(), yolla = $("fisilti-yolla"), yer = fYer;
+    if (!metin || yolla.disabled) return;
+    yolla.disabled = fMetin.readOnly = true;
+    try {
+      await S.yolla(yer.url, metin, kime, yer.an);
+      fMetin.blur();
+      await icineCek(metin);
+      fKapat();
+      birak.textContent = sure(yer.an) + " anına bırakıldı";
+      clearTimeout(fMesaj);
+      fMesaj = setTimeout(() => { birak.textContent = "Not bırak"; }, 4000);
+      yenile().then(ciz).catch(() => {});
+    } catch (h) { $("fisilti-durum").textContent = h.message; }
+    yolla.disabled = fMetin.readOnly = false;
+  };
+  window.notAnlari = () => calan ? notlar(calan).filter(n => n.an != null) : [];
+  // Çalan şarkı bir notun anına gelince Rude onu söyler. İleri ya da geri sarınca atlanan anlar sayılmaz.
+  let sonBakis = { url: "", t: 0 };
+  window.aniBak = () => {
+    window.notKutusu();
+    const t = muzik.currentTime, { url, t: once } = sonBakis;
+    sonBakis = { url: calan.url, t };
+    if (document.hidden || document.body.classList.contains("master")) return;
+    const bas = url === calan.url ? once : t < 3 ? -1 : t;
+    if (t <= bas || t - bas > 4) return;
+    const n = window.notAnlari().findLast(n => !n.benim && n.an > bas && n.an <= t);
+    if (n) window.aniSoyle(S.master ? `${n.kisi.ad}: ${n.metin}` : n.metin, () => {
+      // Rude'dan duyulan not okunmuş sayılır.
+      duyulan.add(n.no);
+      try { localStorage.setItem(DUYULDU, JSON.stringify([...duyulan].slice(-200))); } catch { /* yok */ }
+      bildir([n]);
+      isaret();
+    });
+  };
+
   // Çalan şarkıya o sırada gelen notu Rude beklemeden söyler.
   let ilk = true;
   const bilinen = new Set();
   function geleneBak() {
     const yeni = yayin.sarkilar.flatMap(s => notlar(s).filter(n => !n.benim && !bilinen.has(n.no)).map(n => (bilinen.add(n.no), [s, n])));
-    const n = !ilk && yeni.findLast(([s]) => s.url === calan?.url)?.[1];
+    const n = !ilk && yeni.findLast(([s, n]) => s.url === calan?.url && n.an == null)?.[1];
     ilk = false;
     if (n && basladi && !duraklatildi && !acikSarki && !document.body.classList.contains("master")) { sarkiNotu = S.master ? `${n.kisi.ad}: ${n.metin}` : n.metin; if (!mesgul) konus(); }
   }
@@ -135,6 +246,7 @@
       (kutu.querySelector(`[data-url="${CSS.escape(odak || "")}"]`) || kutu.contains($(odak)) && $(odak))?.focus?.({ preventScroll: true });
     }
     isaret();
+    window.notKutusu();
   };
   // Notlaşırken sık, yoksa seyrek bakılır. Ekran kapalıyken hiç bakılmaz.
   function bakisKur() {
