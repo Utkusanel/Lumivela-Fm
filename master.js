@@ -261,7 +261,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
   };
 
   // Mesaj dosyası: [başlık] altında satır satır mesajlar. Özel günlerin başlığı gün-aydır: [14-02].
-  const BOLUMLER = [["her zaman", "Her zaman"], ["ilk giriş", "İlk giriş, bir kez"], ["açılış", "Radyo açılınca"], ["sabah", "Sabah"], ["gündüz", "Gündüz"], ["akşam", "Akşam"], ["gece", "Gece"], ["nadir", "Nadir kalp"]];
+  const BOLUMLER = [["her zaman", "Her zaman"], ["kalıplar", "Kalıplar, Rude kendi kurar"], ["mutluluk", "Mutluluk şarkısı çalarken"], ["huzur", "Huzur şarkısı çalarken"], ["hüzün", "Hüzün şarkısı çalarken"], ["sinir", "Sinir şarkısı çalarken"], ["ilk giriş", "İlk giriş, bir kez"], ["açılış", "Radyo açılınca"], ["sabah", "Sabah"], ["gündüz", "Gündüz"], ["akşam", "Akşam"], ["gece", "Gece"], ["iyi geceler", "Uyku modunda, kapanmadan önce"], ["nadir", "Nadir kalp"]];
   const GUN = /^\d\d-\d\d$/, gunAdi = g => new Date(2024, g.slice(3) - 1, +g.slice(0, 2)).toLocaleDateString("tr", { day: "numeric", month: "long" });
   let mesajlar = null;
   function mesajOku(metin) {
@@ -285,7 +285,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
   function bolumAc() {
     const b = $("m-bolum").value;
     $("m-gun-alan").hidden = b !== "yeni";
-    $("m-mesaj-ad").textContent = b === "ilk giriş" ? "Sırayla söylenir. Her satır ayrı bir söz. {isim} yazan yere adı gelir." : "Her satır ayrı bir mesaj, biri rastgele çıkar. {isim} yazan yere adı gelir.";
+    $("m-mesaj-ad").textContent = b === "ilk giriş" ? "Sırayla söylenir. Her satır ayrı bir söz. {isim} yazan yere adı gelir." : "Her satır ayrı bir mesaj, biri rastgele çıkar. {isim}, {şarkı}, {sanatçı}, {gün}, {saat} yazan yere o anki karşılığı gelir. {çay|kahve|su} yazarsan her seferinde birini seçer.";
     $("m-mesajlar").value = (mesajlar.b.get(b) || []).join("\n");
   }
   $("m-bolum").onchange = bolumAc;

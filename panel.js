@@ -126,7 +126,8 @@ window.panel = (() => {
         else secilen.push({ dosya: d, uz, alan: alanlar(d.name.normalize("NFC").slice(0, -uz.length - 1).trim(), [], zambak) });
       }
       // Şarkılar sırayla dinlenir. Beklemeden de eklenebilir, o zaman duygusu seçilmemiş kalır.
-      for (const s of secilen) if (!s.dinlendi) { s.dinlendi = true; sira = sira.then(() => secilen.includes(s) && s.alan.oner(async () => (await duyguModeli())(s.dosya))); }
+      // Model yaklaşık 50 MB, yalnızca master'da iner. Dinleyicinin mobil verisine dokunmaz.
+      if (zambak !== null) for (const s of secilen) if (!s.dinlendi) { s.dinlendi = true; sira = sira.then(() => secilen.includes(s) && s.alan.oner(async () => (await duyguModeli())(s.dosya))); }
       durum.textContent = atlanan.length ? "Alınmadı: " + atlanan.join(", ") : "";
       secileniCiz();
     };

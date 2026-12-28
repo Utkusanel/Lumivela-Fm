@@ -29,7 +29,7 @@ function sarkiyiGoster() {
 
 // Sesli mesaj sırasında müziği yumuşakça kısar, sonra geri açar.
 function sesiUygula() {
-  muzik.volume = kisma;
+  muzik.volume = kisma * uykuSes;
 }
 setInterval(() => {
   const hedef = konusuyor ? KISIK : 1;
@@ -37,6 +37,33 @@ setInterval(() => {
   kisma = Math.abs(hedef - kisma) < 0.05 ? hedef : kisma + Math.sign(hedef - kisma) * 0.05;
   sesiUygula();
 }, 40);
+
+// Uyku modu: süre dolmadan bir dakika önce Rude iyi geceler der, müzik yavaşça kısılır, sonra radyo durur.
+const UYKU_DK = 30, KISILMA = 60000;
+let uyku = 0, uykuSes = 1, geceSoz = "";   // geceSoz: "" yok, "bekliyor", "dendi"
+function uykuKur(dk) {
+  uyku = dk ? Date.now() + dk * 60000 : 0;
+  uykuSes = 1;
+  geceSoz = "";
+  sesiUygula();
+}
+function uykuBak() {
+  if (!uyku) return;
+  const kalan = uyku - Date.now();
+  if (kalan <= 0) {
+    if (basladi && !duraklatildi) $("oynat").click();
+    uykuKur(0);
+    return;
+  }
+  if (kalan > KISILMA) return;
+  uykuSes = (kalan / KISILMA) ** 2;
+  sesiUygula();
+  if (geceSoz || duraklatildi) return;
+  geceSoz = "bekliyor";
+  if (!mesgul) konus();
+  else if (!kesilmez && kapat) kapat();
+}
+setInterval(uykuBak, 1000);
 
 // Duygular. Seçilince yalnızca o duygudaki şarkılar çalar, seçim cihazda kalır.
 const DUYGULAR = [["", "Hepsi"], ["mutluluk", "Mutluluk"], ["huzur", "Huzur"], ["huzun", "Hüzün"], ["sinir", "Sinir"]];
@@ -57,6 +84,16 @@ function modlariCiz() {
     d.onclick = () => { modMenu(false); $("durum").focus(); modSec(no); };
     return d;
   }));
+  if (!cekirdek) return;
+  const u = document.createElement("button"), kalan = document.createElement("span");
+  u.type = "button";
+  u.id = "uyku";
+  u.setAttribute("role", "menuitem");
+  u.disabled = !basladi || duraklatildi;
+  kalan.textContent = uyku ? `${Math.ceil((uyku - Date.now()) / 60000)} dk kaldı` : "";
+  u.append(uyku ? "Uykuyu iptal et" : `${UYKU_DK} dakika sonra uyu`, kalan);
+  u.onclick = () => { modMenu(false); $("durum").focus(); uykuKur(uyku ? 0 : UYKU_DK); };
+  $("modlar").append(u);
 }
 function modMenu(acik) {
   if (acik) modlariCiz();
@@ -115,13 +152,17 @@ window.listeYenilendi = async () => {
 };
 
 const anonsIste = async acilis => {
+  if (geceSoz === "bekliyor" && !window.site?.bekleyen()) {
+    geceSoz = "dendi";
+    try { return await cekirdek.iyiGeceler(); } catch { return null; }
+  }
   if (!acilis && sarkiNotu && !window.site?.bekleyen()) {
     const metin = sarkiNotu;
     sarkiNotu = null;
     return { metin, url: null, nadir: false };
   }
   try {
-    if (cekirdek) return await cekirdek.anons(acilis, KALP_DENEME, dinlenen / 3600);
+    if (cekirdek) return await cekirdek.anons(acilis, KALP_DENEME, dinlenen / 3600, calan);
     const c = await fetch("/api/anons" + (KALP_DENEME ? "?nadir=true" : acilis ? "?acilis=true" : "?saat=" + dinlenen / 3600));
     return c.ok ? await c.json() : null;
   } catch { return null; }
@@ -222,6 +263,8 @@ async function konus(acilis = false) {
   if (mesgul) return;
   // Duraklatınca Rude uyur ve susar, uyanınca kaldığı yerden konuşur. Yalnızca sana gelen canlı yazı onu uyandırır.
   if (duraklatildi && !window.site?.bekleyen()) { susuyor = true; return; }
+  // İyi geceler dedikten sonra susar.
+  if (geceSoz === "dendi" && !window.site?.bekleyen()) return;
   // Kimse bakmıyorken konuşma. Nadir kalp boşa gitmesin, ekran açılınca gelsin.
   if (document.hidden) { gorunce = true; return; }
   mesgul = true;
@@ -254,7 +297,7 @@ async function konus(acilis = false) {
     $("yazi").classList.remove("acik");
     rude.sus();
     mesgul = konusuyor = kesilmez = false;
-    if (sirada || sarkiNotu || window.site?.bekleyen()) { sirada = false; konus(); }
+    if (sirada || sarkiNotu || geceSoz === "bekliyor" || window.site?.bekleyen()) { sirada = false; konus(); }
   }
 }
 
@@ -445,7 +488,7 @@ function ciz() {
   $("konum").value = Math.round(oran * 1000);
   if (muzik.duration) $("konum").setAttribute("aria-valuetext", `${sure(muzik.currentTime)} / ${sure(muzik.duration)}`);
 }
-muzik.ontimeupdate = () => { if (muzik.loop) return; sureSay(); ciz(); };
+muzik.ontimeupdate = () => { if (muzik.loop) return; sureSay(); ciz(); uykuBak(); };
 muzik.onloadedmetadata = () => { if (muzik.loop) return; ciz(); analizEt(); };
 addEventListener("resize", ciz);
 

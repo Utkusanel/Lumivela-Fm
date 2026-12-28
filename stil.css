@@ -20,6 +20,7 @@ h1{font-size:1.125rem;font-weight:650}
 #modlar button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0 .75rem;background:none;color:var(--parlak);text-align:left}
 #modlar button:hover:enabled{background:#303337}
 #modlar button[aria-checked=true]{background:#3a3d42}
+#modlar #uyku{margin-top:.35rem;border-radius:0 0 8px 8px;box-shadow:0 -1px #3a3d42}
 #modlar span{font-size:.875rem;font-weight:500;color:var(--yazi)}
 /* İlk girişte yalnızca Rude ve sözleri görünür, sonra radyo belirir. */
 header,footer{transition:opacity 1.2s}
