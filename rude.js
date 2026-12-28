@@ -482,7 +482,7 @@ function rudeKur(tuval) {
   let oran = 1, zambakOran = 1, yavas = 0;
   function boyutla() {
     // Zambak açıkken küre çizilmez, boşalan güç küçük yazıların netliğine gider.
-    const net = d.R > .5, b = Math.round(Math.min(net ? 1300 : 900, tuval.clientWidth * Math.min(devicePixelRatio || 1, net ? 3 : 2)) * (net ? zambakOran : oran));
+    const net = d.R > .5, b = Math.round(Math.min(net ? 1300 : 720, tuval.clientWidth * Math.min(devicePixelRatio || 1, net ? 3 : 1.6)) * (net ? zambakOran : oran));
     if (b && tuval.width !== b) tuval.width = tuval.height = b;
   }
 
@@ -669,8 +669,10 @@ function rudeKur(tuval) {
     if (d.R > 0 && zambak) zambakCiz();
   }
   function kare(s) {
+    // Saniyede 30 kare, uyurken 20: göz farkı görmez, telefon ısınmaz.
+    if (s - once < (d.B > .9 && !zambakYol ? 48 : 31)) { requestAnimationFrame(kare); return; }
     const gecen = s - once, dt = Math.min(.05, gecen / 1000);
-    yavas = gecen > 26 && gecen < 400 ? yavas + 1 : Math.max(0, yavas - 1);
+    yavas = gecen > 52 && gecen < 400 && d.B < .5 ? yavas + 1 : Math.max(0, yavas - 1);
     if (yavas > 45) {
       if (d.R > .5) { if (zambakOran > .5) zambakOran *= .85; } else if (oran > .4) oran *= .8;
       yavas = 0;

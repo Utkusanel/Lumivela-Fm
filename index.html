@@ -17,13 +17,13 @@
 <meta property="og:image" content="https://utkusanel.github.io/Lumivela-Fm/kart.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="simge.png">
-<link rel="stylesheet" href="stil.css?v=07519c1770">
+<link rel="stylesheet" href="stil.css?v=41ae0d11b3">
 </head>
 <body>
 <header>
   <h1 id="radyo"></h1>
-  <div id="mod"><button id="durum" aria-haspopup="menu" aria-expanded="false" aria-controls="modlar" disabled><span>Yayın kapalı</span></button><div id="modlar" role="menu" aria-label="Duyguya göre çal" hidden></div></div>
-  <nav id="ust"><button id="yonet" hidden>Yönet</button><button id="sarkilar" hidden>Şarkılar</button><button id="cikis">Çıkış</button></nav>
+  <div id="mod"><button id="durum" aria-haspopup="dialog" aria-expanded="false" aria-controls="menu" disabled><span>Yayın kapalı</span></button><div id="menu" role="dialog" aria-label="Menü" hidden></div></div>
+  <nav id="ust"><button id="yonet" hidden>Yönet</button></nav>
 </header>
 <main>
   <div id="rude" aria-hidden="true"><canvas width="600" height="600"></canvas></div>
@@ -48,6 +48,7 @@
   #anahtar{font:600 1.125rem/1 Chakra,Bricolage,sans-serif;flex:1;min-width:0;min-height:48px;padding:0 .75rem;border:0;border-radius:8px;background:var(--yuzey);color:var(--parlak);text-align:center}
   #kilit-uyari{min-height:1.35em}
   #mod{margin-left:auto}
+  #ust:not(:has(button:not([hidden]))){display:none}
   #ust{display:flex;margin:-12px -.6rem -12px -.4rem}
   #ust button{min-height:44px;padding:0 .6rem;background:none;font-weight:500}
   #ust button:hover{background:none;color:var(--parlak);text-decoration:underline}
@@ -70,10 +71,11 @@
     <input id="konum" type="range" min="0" max="1000" value="0" aria-label="Şarkıda ilerle" disabled>
   </div>
 </footer>
-<script src="rude.js?v=7a16bd1deb"></script>
+<script src="rude.js?v=be4eb09caa"></script>
 <script src="ses-analizi.js?v=460d73527e"></script>
 <script src="cekirdek.js?v=56453e7549"></script>
-<script src="kilit.js?v=f045c36a61" data-master="master.js?v=7f5ad6b2ca" data-ekle="ekle.js?v=14226cd646" data-panel="panel.js?v=eea10d4bbd" data-duygu="duygu.js?v=6ae6892338" data-canli="https://lumivela-default-rtdb.europe-west1.firebasedatabase.app"></script>
-<script src="radyo.js?v=30bf286b90"></script>
+<script src="kilit.js?v=e05d295f65" data-master="master.js?v=dca26ae0a4" data-panel="panel.js?v=eea10d4bbd" data-duygu="duygu.js?v=6ae6892338" data-canli="https://lumivela-default-rtdb.europe-west1.firebasedatabase.app"></script>
+<script src="radyo.js?v=73752d7de2"></script>
+<script src="menu.js?v=412fa38c9b"></script>
 </body>
 </html>

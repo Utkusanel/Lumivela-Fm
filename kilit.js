@@ -2,7 +2,7 @@
 // Dinleyen şifreyi ilk girişte yazar, tarayıcı sonra hatırlar. Büyük küçük harf, boşluk ve Türkçe harf farkı önemsizdir.
 window.site = (() => {
   const asil = window.fetch.bind(window), SAKLA = "lumivela-fm-sifre", TANISTI = "lumivela-tanisti";
-  const { master: MASTER, ekle: EKLE, panel: PANEL, canli: CANLI } = document.currentScript.dataset;
+  const { master: MASTER, panel: PANEL, canli: CANLI } = document.currentScript.dataset;
   let anahtar, liste, ac, kisi = null, profilOku = null;
   const hazir = new Promise(r => { ac = r; });
   const temizle = s => s.toLocaleLowerCase("tr").replaceAll("ı", "i").normalize("NFD").replace(/[^a-z0-9]/g, "");
@@ -27,7 +27,6 @@ window.site = (() => {
     try { localStorage.removeItem(SAKLA); } catch { /* yok */ }
     location.replace(location.pathname);
   }
-  document.getElementById("cikis").onclick = cik;
 
   async function listeyiAc() {
     const c = await asil("veri/liste.bin", { cache: "no-cache" });
@@ -69,7 +68,7 @@ window.site = (() => {
       // Şifreyi bu cihazda ilk kez yazan karşılanır. Karşılama yarıda kalırsa sonraki açılışta baştan başlar.
       try { if (!localStorage.getItem(SAKLA) && !localStorage.getItem(TANISTI)) localStorage.setItem(TANISTI, "0"); } catch { /* yok */ }
       if (!await listeyiAc()) throw new Error("İçerik açılmadı");
-      if (CANLI) { izle(kisi); nabizBasla(); ekleHazirla(); }
+      if (CANLI) { izle(kisi); nabizBasla(); }
     } else {
       anahtar = k;   // Profilsiz hazırlanmış site: tek şifre içeriği doğrudan açar.
       if (!await listeyiAc()) return false;
@@ -91,7 +90,7 @@ window.site = (() => {
   };
   async function kisiYap({ id, ad, mesaj }) {
     const kanal = async s => `${CANLI}/k/${[...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${s} ${mesaj}`)))].map(x => x.toString(16).padStart(2, "0")).join("")}`;
-    return { id, ad, k: await icerikAnahtari(mesaj), kanal: await kanal("lumivela-kanal"), ek: await kanal("lumivela-ek"), sesKanali: no => kanal("lumivela-ses " + no), ekler: [], yazilar: new Map(), okundu: {} };
+    return { id, ad, k: await icerikAnahtari(mesaj), kanal: await kanal("lumivela-kanal"), ek: await kanal("lumivela-ek"), burada: await kanal("lumivela-burada"), sesKanali: no => kanal("lumivela-ses " + no), ekler: [], yazilar: new Map(), okundu: {} };
   }
   const canliIste = (p, ...x) => kanalIste(p.kanal, ...x);
   async function kanalIste(kanal, yol, method = "GET", govde) {
@@ -124,15 +123,24 @@ window.site = (() => {
     p.yuklendi = true;
     window.yeniMesaj?.();
   }
+  // Ekran kapalıyken bağlantı kapanır, açılınca yeniden kurulur: telefonun anteni boşuna uyanık kalmaz.
+  document.addEventListener("visibilitychange", () => {
+    for (const p of CANLI ? kisiler : []) {
+      if (document.hidden) { p.tur = (p.tur || 0) + 1; p.akis?.close(); } else izle(p);
+    }
+  });
   async function izle(p) {
-    try { p.okundu = await canliIste(p, "/okundu") || {}; } catch { return p.kapandi || setTimeout(izle, 15000, p); }
+    const tur = p.tur = (p.tur || 0) + 1, bitti = () => p.kapandi || p.tur !== tur;
+    p.akis?.close();
+    if (document.hidden) return;   // Açılınca yeniden çağrılır.
+    try { p.okundu = await canliIste(p, "/okundu") || {}; } catch { return bitti() || setTimeout(() => bitti() || izle(p), 15000); }
     let sira = Promise.resolve();
-    if (p.kapandi) return;
+    if (bitti()) return;
     // Tarayıcı aynı adrese en çok altı açık bağlantı tutar. Kişi çoksa akış yerine sık sık sorulur.
     if (kisiler.length > 4) {
       const sor = async () => {
-        if (p.kapandi) return;
-        if (!document.hidden) try { await yaziGeldi(p, "/", await canliIste(p, "/yazi")); } catch { /* Sonraki soruşta. */ }
+        if (bitti()) return;
+        try { await yaziGeldi(p, "/", await canliIste(p, "/yazi")); } catch { /* Sonraki soruşta. */ }
         setTimeout(sor, 4000);
       };
       return sor();
@@ -140,7 +148,7 @@ window.site = (() => {
     const e = p.akis = new EventSource(p.kanal + "/yazi.json");
     e.addEventListener("put", o => { const { path, data } = JSON.parse(o.data); sira = sira.then(() => yaziGeldi(p, path, data)); });
     e.addEventListener("patch", o => { const { data } = JSON.parse(o.data); sira = sira.then(async () => { for (const n in data) await yaziGeldi(p, "/" + n, data[n]); }); });
-    const yeniden = () => { e.close(); if (!p.kapandi) setTimeout(izle, 20000, p); };
+    const yeniden = () => { e.close(); if (!bitti()) setTimeout(() => bitti() || izle(p), 20000); };
     e.addEventListener("cancel", yeniden);
     e.onerror = () => { if (e.readyState === EventSource.CLOSED) yeniden(); };
   }
@@ -149,6 +157,8 @@ window.site = (() => {
     bekleyen = [];
     kisiler = await Promise.all(kasa.profiller.map(kisiYap));
     if (CANLI) kisiler.forEach(izle);
+    if (nabizVar) { nabizAt(); ikimizBak(); }
+    else if (CANLI) nabizBasla();
     if (liste) await ekleriOku();
   }
   async function yaziYolla(p, metin) {
@@ -160,7 +170,7 @@ window.site = (() => {
   }
   // Kişinin eklediği şarkılar ve notlar. Kendi "ek" kanalında şifreli kayıtlardır: tur "sarki", "not" ya da "sil".
   // Ses dosyası içerik anahtarıyla şifrelenir, kurallar uzun yazı kabul etmediği için ayrı bir kanala parça parça yazılır.
-  const SES_ADRESI = /^\/veri\/muzik\/([0-9a-f]{32})\.(mp3|m4a|ogg|opus|wav|flac)$/, PARCA = 3992, SES_DEPO = "lumivela-ek";
+  const SES_ADRESI = /^\/veri\/muzik\/([0-9a-f]{32})\.(mp3|m4a|ogg|opus|wav|flac)$/, SES_DEPO = "lumivela-ek";
   const SES_TURU = { mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", opus: "audio/ogg", wav: "audio/wav", flac: "audio/flac" };
   const sesNo = url => SES_ADRESI.exec(url)?.[1];
   const ekYaz = async (p, kayitlar) => {
@@ -184,8 +194,27 @@ window.site = (() => {
   const silindi = s => kisiler.some(p => p.id === s.ekleyen && p.ekler.some(e => e.tur === "sil" && e.url === s.url));
   const bekleyenler = sarkilar => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "sarki" && !sarkilar.some(s => s.url === e.url))
     .map(e => ({ ad: String(e.ad).slice(0, 250), url: e.url, mod: ["mutluluk", "huzur", "huzun", "sinir"].includes(e.mod) ? e.mod : "", parca: e.parca, ekleyen: p.id }))).filter(s => !silindi(s));
-  const eklenenNotlar = url => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "not" && e.url === url).map(e => ({ no: e.no, metin: String(e.metin).slice(0, 300), p })));
-  const tumNotlar = () => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "not").map(e => ({ metin: String(e.metin).slice(0, 300), url: e.url, zaman: e.zaman, p }))).sort((a, b) => b.zaman - a.zaman);
+  const eklenenNotlar = url => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "not" && e.url === url).map(e => ({ no: e.no, metin: String(e.metin).slice(0, 300), zaman: +e.zaman || 0, benim: !!kasa === (e.kimden === "master"), p }))).sort((a, b) => a.zaman - b.zaman);
+  // Şarkılar üzerinden notlaşma. Not kişinin kanalında durur, master'ınki kimden: "master" taşır.
+  const notYolla = (p, url, metin) => ekYaz(p, { [crypto.randomUUID()]: { tur: "not", url, metin, zaman: Date.now(), ...(kasa ? { kimden: "master" } : {}) } });
+  // Sohbet oturumluktur. Biri radyoyu açtığında öteki orada değilse, önceki oturumda okunmuş notlar silinir. Okunmamış not okunana kadar durur.
+  async function sohbetTemizle() {
+    const once = Date.now();
+    await Promise.all(kisiler.map(async p => {
+      try {
+        await durumOku(p);
+        if (durumMetni(p).acik) return;
+        const okunan = Object.entries(await kanalIste(p.ek, "/okundu") || {}).filter(([, z]) => z < once).map(([no]) => no);
+        if (!okunan.length) return;
+        const bos = Object.fromEntries(okunan.map(no => [no, null]));
+        await ekYaz(p, bos);
+        await kanalIste(p.ek, "/okundu", "PATCH", bos);
+      } catch { /* Bağlantı yoksa sonraki oturumda silinir. */ }
+    }));
+    await window.site?.sohbet?.oku();
+    window.menuYenile?.();
+  }
+  const tumNotlar = () => kisiler.flatMap(p => p.ekler.filter(e => e.tur === "not" && e.kimden !== "master").map(e => ({ metin: String(e.metin).slice(0, 300), url: e.url, zaman: e.zaman, p }))).sort((a, b) => b.zaman - a.zaman);
   // Ona özel mesajlar herkesinkilere eklenir. Sırayla söylenen ilk giriş ise yazılmışsa yerine geçer.
   function ozelAnons(metin) {
     const ozel = kisi?.ozel?.anons || {};
@@ -198,7 +227,7 @@ window.site = (() => {
     return metin + Object.entries(ozel).map(([b, l]) => `\n[${b}]\n${l.join("\n")}\n`).join("");
   }
   function birlestir({ sarkilar, ...x }) {
-    return { ...x, sarkilar: [...sarkilar.filter(s => !silindi(s)), ...bekleyenler(sarkilar)].map(s => ({ ...s, notlar: [...s.notlar || [], ...kisi?.ozel?.notlar?.[s.url] || [], ...eklenenNotlar(s.url).map(n => kasa ? `${n.p.ad}: ${n.metin}` : n.metin)] })) };
+    return { ...x, sarkilar: [...sarkilar.filter(s => !silindi(s)), ...bekleyenler(sarkilar)].map(s => ({ ...s, notlar: [...s.notlar || [], ...kisi?.ozel?.notlar?.[s.url] || [], ...eklenenNotlar(s.url).filter(n => !n.benim).map(n => kasa ? `${n.p.ad}: ${n.metin}` : n.metin)] })) };
   }
   const sesDeposu = async () => { try { return await caches.open(SES_DEPO); } catch { return null; } };
   const sesSil = async (p, url) => {
@@ -221,23 +250,6 @@ window.site = (() => {
     await depo?.put(ad, new Response(veri)).catch(() => {});
     return veri;
   }
-  async function sarkiEkle({ ad, uz, no, mod, notlar, dosya }, ilerleme) {
-    const kanal = await kisi.sesKanali(no), url = `/veri/muzik/${no}.${uz}`, veri = await gizleHam(await dosya.arrayBuffer(), anahtar), s = b64(veri), parca = Math.ceil(s.length / PARCA), TOPLU = 200;
-    try {
-      for (let i = 0; i < parca; i += TOPLU) {
-        ilerleme(i / parca);
-        const g = {};
-        for (let n = i; n < Math.min(parca, i + TOPLU); n++) g["p" + String(n).padStart(6, "0")] = s.slice(n * PARCA, (n + 1) * PARCA);
-        for (let deneme = 0; ; deneme++) {
-          try { await kanalIste(kanal, "/yazi", "PATCH", g); break; }
-          catch (h) { if (deneme === 2) throw h; await new Promise(r => setTimeout(r, 1500)); }
-        }
-      }
-      const zaman = Date.now();
-      await ekYaz(kisi, { [crypto.randomUUID()]: { tur: "sarki", ad, url, mod, parca, zaman }, ...Object.fromEntries(notlar.map((metin, i) => [crypto.randomUUID(), { tur: "not", url, metin, zaman: zaman + i }])) });
-    } catch (h) { kanalIste(kanal, "", "DELETE").catch(() => {}); throw h; }
-    await (await sesDeposu())?.put("ek/" + no, new Response(veri)).catch(() => {});
-  }
   // Kaydı ve notlarını kaldırır. Master depodan kendi siler, kişi ise depodaki kopya için "sil" kaydı bırakır.
   async function ekSarkiSil(url) {
     for (const p of kisiler) {
@@ -248,10 +260,11 @@ window.site = (() => {
     await ekleriOku();
   }
   const ek = {
-    oku: ekleriOku, bekleyenler, silindi, notlar: eklenenNotlar, tumNotlar, sesOku, sarkiSil: ekSarkiSil,
+    oku: ekleriOku, bekleyenler, silindi, notlar: eklenenNotlar, tumNotlar, notYolla, sesOku, sarkiSil: ekSarkiSil,
     async hepsiniSil(p) {
       for (const e of p.ekler) if (e.tur === "sarki") await sesSil(p, e.url).catch(() => {});
       await kanalIste(p.ek, "", "DELETE").catch(() => {});
+      await kanalIste(p.burada, "", "DELETE").catch(() => {});
     },
   };
 
@@ -272,11 +285,15 @@ window.site = (() => {
     return { metin: kasa && m.p ? `${m.p.ad}: ${m.metin}` : m.metin, url: null, nadir: false, ozel: true };
   }
 
-  // Master'daki "şu an dinliyor" ve "son görülme" buradan gelir.
-  function nabizAt(acik = true) {
+  // Burada olduğunu karşı tarafa bildirir. Kişi kendi kanalına, master her kişinin "burada" kanalına yazar.
+  // Ekranı kapalı olan yalnızca müzik çalıyorsa burada sayılır.
+  let nabizVar = false, gitti = false;
+  function nabizAt(acik = !document.hidden || caliyor) {
     clearTimeout(nabiz);
-    asil(kisi.kanal + "/durum.json?print=silent", { method: "PUT", keepalive: true, body: JSON.stringify({ son: { ".sv": "timestamp" }, acik, caliyor: acik && caliyor }) }).catch(() => {});
-    if (acik) nabiz = setTimeout(nabizAt, 30000);
+    if (gitti) acik = false;   // Sayfa kapanırken gelen son olaylar "burada" yazmasın.
+    const govde = JSON.stringify({ son: { ".sv": "timestamp" }, acik, caliyor: acik && caliyor });
+    for (const p of kisiler) asil((kasa ? p.burada : p.kanal) + "/durum.json?print=silent", { method: "PUT", keepalive: true, body: govde }).catch(() => {});
+    if (acik) nabiz = setTimeout(nabizAt, document.hidden ? 180000 : 60000);
   }
   // Çalan şarkının adı yazılar gibi şifreli gider, adı ayrılmış "calan" kaydında durur.
   let calanUrl = "";
@@ -285,50 +302,56 @@ window.site = (() => {
     catch { if (calanUrl === s.url) calanUrl = ""; /* Sonraki durum değişiminde yeniden denenir. */ }
   }
   function nabizBasla() {
+    nabizVar = true;
     nabizAt();
-    addEventListener("pagehide", () => nabizAt(false));
-    addEventListener("pageshow", o => { if (o.persisted) nabizAt(); });
+    ikimizBak();
+    hazir.then(sohbetTemizle);
+    setInterval(ikimizBak, 15000);
+    addEventListener("pagehide", () => { gitti = true; nabizAt(); });
+    addEventListener("pageshow", o => { if (o.persisted) { gitti = false; nabizAt(); ikimizBak(); } });
+    // Uygulama arka planda kapanmadan bekleyebilir. On dakikadan uzun ayrılık yeni oturum sayılır.
+    let ayrildi = 0;
+    document.addEventListener("visibilitychange", () => {
+      nabizAt();
+      ikimizBak();
+      if (document.hidden) ayrildi = caliyor ? 0 : Date.now();
+      else if (ayrildi && Date.now() - ayrildi > 600000) sohbetTemizle();
+    });
+    addEventListener("online", () => { nabizAt(); ikimizBak(); });
+    addEventListener("offline", () => ikimizYaz(false, "Bağlantı yok"));
+  }
+  // Radyonun adı ikimiz de buradaysak mavi, birimiz bile yoksa kırmızıdır.
+  let ikimizMetni = "";
+  function ikimizYaz(ikisi, metin) {
+    if (metin === ikimizMetni) return;
+    ikimizMetni = metin;
+    document.documentElement.dataset.ikimiz = ikisi ? "var" : "yok";
+    window.menuYenile?.();
+  }
+  async function ikimizBak() {
+    if (document.hidden) return;
+    try { await Promise.all(kisiler.map(durumOku)); } catch { return ikimizYaz(false, "Bağlantı yok"); }
+    const burada = kisiler.filter(p => durumMetni(p).acik), adlar = l => l.map(p => p.ad).join(", ");
+    ikimizYaz(!!burada.length, kasa ? burada.length ? adlar(burada) + " şu an burada" : "Şu an yalnızca sen buradasın"
+      : burada.length ? "Şu an ikiniz de buradasınız" : "Şu an yalnızca sen buradasın");
   }
   async function durumOku(p) {
-    const d = await canliIste(p, "/durum"), e = p.durum;
+    const d = await kanalIste(kasa ? p.kanal : p.burada, "/durum"), e = p.durum;
     // Saati yanlış cihazlarda da doğru olsun: yeni nabız geldiyse geldiği an esas alınır.
     p.durum = { ...d, gelis: !d ? 0 : e?.son && e.son !== d.son ? Date.now() : e?.son ? e.gelis : d.son };
   }
   const an = z => new Date(z).toLocaleString("tr", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   function durumMetni(p) {
-    const d = p.durum, acik = d?.acik && Date.now() - d.gelis < 95000;
+    const d = p.durum, acik = d?.acik && Date.now() - d.gelis < (d.caliyor ? 240000 : 130000);
     return { acik: !!acik, metin: !d ? "" : !d.son ? "Henüz girmedi" : acik && d.caliyor ? "Şu an dinliyor" + (p.calan ? `: ${p.calan.ad}${p.calan.sanatci ? ", " + p.calan.sanatci : ""}` : "") : acik ? "Radyo açık, çalmıyor" : "Son görülme: " + an(d.son) };
   }
 
   const yukle = src => new Promise((tamam, olmadi) => document.head.append(Object.assign(document.createElement("script"), { src, onload: tamam, onerror: olmadi })));
 
-  // Kişinin şarkı ve not eklediği sayfa. Açılınca yüklenir.
-  function ekleHazirla() {
-    const d = document.getElementById("sarkilar");
-    d.hidden = false;
-    document.getElementById("cikis").hidden = true;   // Şarkılar sayfasında duruyor, dar ekrana sığsın.
-    d.onclick = async () => {
-      d.disabled = true;
-      try {
-        if (!window.panel) await yukle(PANEL);
-        if (!window.ekleAc) await yukle(EKLE);
-        ekleAc({
-          kisi, cik, sarkiEkle, notlar: eklenenNotlar, don: () => window.yeniMesaj?.(),
-          sarkilar: async () => (await (await fetch("/veri/liste.json")).json()).sarkilar,
-          tazele: async () => { await ekleriOku(); await window.listeYenilendi?.(); },
-          notEkle: (url, metinler) => ekYaz(kisi, Object.fromEntries(metinler.map((metin, i) => [crypto.randomUUID(), { tur: "not", url, metin, zaman: Date.now() + i }]))),
-          notSil: no => ekYaz(kisi, { [no]: null }), sarkiSil: ekSarkiSil,
-        });
-      } catch { document.getElementById("okuyucu").textContent = "Şarkılar sayfası açılmadı."; }
-      d.disabled = false;
-    };
-  }
-
   // Kişi ekleyip silinen, geçmişin durduğu sayfa. Yalnızca master'da, açılınca yüklenir.
   function masterHazirla(kasaBilgisi) {
     const d = document.getElementById("yonet");
     d.hidden = false;
-    document.getElementById("cikis").hidden = true;   // Yönet sayfasında duruyor, dar ekrana sığsın.
     d.onclick = async () => {
       d.disabled = true;
       try {
@@ -376,7 +399,10 @@ window.site = (() => {
     window.listeYenilendi?.().catch(() => {});
     return true;
   }
-  hazir.then(() => setInterval(() => { if (!document.hidden || caliyor) tazele(); }, 120000));
+  // Ekran kapalıyken bakmaz, açılınca bakar.
+  let sonTaze = 0;
+  const tazeBak = () => { if (!document.hidden && Date.now() - sonTaze > 110000) { sonTaze = Date.now(); tazele(); } };
+  hazir.then(() => { sonTaze = Date.now(); setInterval(tazeBak, 120000); document.addEventListener("visibilitychange", tazeBak); });
 
   window.fetch = async (adres, ...x) => {
     if (typeof adres !== "string" || !adres.startsWith("/veri/")) return asil(adres, ...x);
@@ -412,12 +438,33 @@ window.site = (() => {
   basla();
   return {
     bekleyen: () => mesgulEkran() ? 0 : bekleyen.length,
-    ilkGiris, karsilandi,
+    ilkGiris, karsilandi, cik,
+    sohbet: CANLI ? {
+      get master() { return !!kasa; },
+      ikimiz: () => ikimizMetni,
+      kisiler: () => kisiler.map(p => ({ id: p.id, ad: p.ad })),
+      notlar: url => eklenenNotlar(url).map(({ p, ...n }) => ({ ...n, kisi: { id: p.id, ad: p.ad } })),
+      yolla: async (url, metin, id) => {
+        const p = kisi || kisiler.find(x => x.id === id);
+        if (!p) throw new Error("Önce Yönet'ten bir kişi ekle.");
+        await notYolla(p, url, metin);
+      },
+      okundu: l => Promise.all(kisiler.map(async p => {
+        const benimki = l.filter(n => n.kisi.id === p.id);
+        if (benimki.length) await kanalIste(p.ek, "/okundu", "PATCH", Object.fromEntries(benimki.map(n => [n.no, Date.now()])));
+      })),
+      sil: n => ekYaz(kisiler.find(p => p.id === n.kisi.id), { [n.no]: null }),
+      async oku() {
+        const hal = () => JSON.stringify(kisiler.map(p => p.ekler)), eski = hal();
+        await ekleriOku();
+        if (hal() !== eski) await window.listeYenilendi?.();
+      },
+    } : null,
     durum(c, sarki) {
       if (kisi && CANLI && c && sarki.url !== calanUrl) { calanUrl = sarki.url; calaniYaz(sarki); }
       if (c === caliyor) return;
       caliyor = c;
-      if (kisi && CANLI) nabizAt();
+      if (CANLI && nabizVar) nabizAt();
     },
   };
 })();

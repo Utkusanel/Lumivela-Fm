@@ -32,15 +32,54 @@ function sesiUygula() {
   muzik.volume = kisma * uykuSes * sesAyari;
   anons.volume = sesAyari;
 }
-setInterval(() => {
+// Sayaç yalnızca ses değişirken çalışır, telefonu boşuna uyandırmaz.
+let kismaSayaci = 0;
+const kismayaBasla = () => { kismaSayaci ||= setInterval(kismaAdimi, 40); };
+function kismaAdimi() {
   const hedef = konusuyor ? KISIK : 1;
-  if (kisma === hedef) return;
+  if (kisma === hedef) { clearInterval(kismaSayaci); kismaSayaci = 0; return; }
   kisma = Math.abs(hedef - kisma) < 0.05 ? hedef : kisma + Math.sign(hedef - kisma) * 0.05;
   sesiUygula();
-}, 40);
+}
 
-// Ses ayarı cihazda kalır. iPhone sitenin sesi değiştirmesine izin vermez, orada ayar görünmez.
-let sesAyari = 1;
+// Ses ayarı cihazda kalır. iPhone sitenin ses düzeyini değiştirmesine izin vermez. Orada çalan MP3'ün içindeki ses değeri değiştirilir.
+let sesAyari = 1, sesKilitli = false, hamUrl = "", kisikUrl = "";
+// Her MP3 karesinin "global gain" alanını düşürür: bir adım 1,5 desibel, ses yeniden sıkıştırılmaz. MP3 değilse null.
+function mp3Kis(ham, adim) {
+  const b = new Uint8Array(ham).slice(), HIZ = [[11025, 12000, 8000], null, [22050, 24000, 16000], [44100, 48000, 32000]];
+  const ORAN = { 3: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320], 2: [0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160] };
+  const oku = (bit, n) => { let x = 0; for (let i = bit; i < bit + n; i++) x = x << 1 | b[i >> 3] >> 7 - (i & 7) & 1; return x; };
+  const yaz = (bit, n, x) => { for (let i = 0; i < n; i++) { const y = bit + i, m = 1 << 7 - (y & 7); b[y >> 3] = x >> n - 1 - i & 1 ? b[y >> 3] | m : b[y >> 3] & ~m; } };
+  let i = b[0] === 73 && b[1] === 68 && b[2] === 51 ? 10 + (b[6] << 21 | b[7] << 14 | b[8] << 7 | b[9]) : 0, kare = 0;
+  while (i + 40 < b.length) {
+    const surum = b[i + 1] >> 3 & 3, hiz = HIZ[surum]?.[b[i + 2] >> 2 & 3], oran = ORAN[surum === 3 ? 3 : 2][b[i + 2] >> 4];
+    if (b[i] !== 255 || (b[i + 1] & 0xe6) !== 0xe2 || !hiz || !oran) { i++; continue; }
+    const yeni = surum === 3, tek = b[i + 3] >> 6 === 3, kanal = tek ? 1 : 2;
+    let bit = (i + (b[i + 1] & 1 ? 4 : 6)) * 8 + (yeni ? (tek ? 18 : 20) : tek ? 9 : 10);
+    for (let n = 0; n < (yeni ? 2 : 1) * kanal; n++, bit += yeni ? 59 : 63) yaz(bit + 21, 8, Math.max(0, oku(bit + 21, 8) - adim));
+    i += Math.floor((yeni ? 144000 : 72000) * oran / hiz) + (b[i + 2] >> 1 & 1);
+    kare++;
+  }
+  return kare > 20 ? b : null;
+}
+async function kisikYap(url) {
+  muzik.muted = sesKilitli && !sesAyari;
+  if (!sesKilitli || !sesAyari || sesAyari >= 1) return url;
+  const b = mp3Kis(await (await fetch(url)).arrayBuffer(), Math.round(-20 * Math.log10(sesAyari) / 1.505));
+  if (!b) return url;
+  if (kisikUrl) setTimeout(URL.revokeObjectURL, 5000, kisikUrl);
+  return kisikUrl = URL.createObjectURL(new Blob([b], { type: "audio/mpeg" }));
+}
+// Ayar bırakılınca aynı şarkı yeni sesiyle kaldığı yerden sürer.
+async function kilitliSesiAyarla() {
+  if (!sesKilitli || !hamUrl || muzik.loop) return;
+  const no = sarkiNo, url = await kisikYap(hamUrl).catch(() => hamUrl);
+  if (no !== sarkiNo || url === muzik.src) return;
+  const yer = muzik.currentTime;
+  muzik.src = url;
+  muzik.addEventListener("loadedmetadata", () => { muzik.currentTime = yer; }, { once: true });
+  if (!duraklatildi) muzik.play().catch(() => {});
+}
 function sesAyarla() {
   const deger = $("ses").value;
   sesAyari = (deger / 100) ** 2;   // Kulak sesi böyle eşit adımlarla duyar.
@@ -53,11 +92,15 @@ $("ses").oninput = () => {
   try { localStorage.setItem("lumivela-ses", $("ses").value); } catch { /* yok */ }
 };
 
+$("ses").onchange = () => { kilitliSesiAyarla(); };
+
 // Uyku modu: süre dolmadan bir dakika önce Rude iyi geceler der, müzik yavaşça kısılır, sonra radyo durur.
 const UYKU_DK = 30, KISILMA = 60000;
-let uyku = 0, uykuSes = 1, geceSoz = "";   // geceSoz: "" yok, "bekliyor", "dendi"
+let uyku = 0, uykuSayaci = 0, uykuSes = 1, geceSoz = "";   // geceSoz: "" yok, "bekliyor", "dendi"
 function uykuKur(dk) {
   uyku = dk ? Date.now() + dk * 60000 : 0;
+  clearInterval(uykuSayaci);
+  if (dk) uykuSayaci = setInterval(uykuBak, 1000);
   uykuSes = 1;
   geceSoz = "";
   sesiUygula();
@@ -78,61 +121,13 @@ function uykuBak() {
   if (!mesgul) konus();
   else if (!kesilmez && kapat) kapat();
 }
-setInterval(uykuBak, 1000);
 {
   const a = new Audio();
   a.volume = .5;
-  $("ses-alan").hidden = a.volume !== .5;
+  // iPhone değeri kabul etmiş görünür, hemen ardından geri alır. O yüzden biraz sonra bakılır.
+  setTimeout(() => { sesKilitli = a.volume !== .5; if (sesKilitli) kilitliSesiAyarla(); }, 250);
   try { $("ses").value = localStorage.getItem("lumivela-ses") ?? 100; } catch { /* yok */ }
   sesAyarla();
-}
-
-// Duygular. Seçilince yalnızca o duygudaki şarkılar çalar, seçim cihazda kalır.
-const DUYGULAR = [["", "Hepsi"], ["mutluluk", "Mutluluk"], ["huzur", "Huzur"], ["huzun", "Hüzün"], ["sinir", "Sinir"]];
-let mod = "";
-try { mod = localStorage.getItem("lumivela-duygu") || ""; } catch { /* yok */ }
-const uygun = () => mod ? yayin.sarkilar.filter(s => s.mod === mod) : yayin.sarkilar;
-
-function modlariCiz() {
-  $("modlar").replaceChildren(...DUYGULAR.map(([no, ad]) => {
-    const d = document.createElement("button"), sayi = document.createElement("span"), adet = yayin.sarkilar.filter(s => !no || s.mod === no).length;
-    d.type = "button";
-    d.dataset.mod = no;
-    d.setAttribute("role", "menuitemradio");
-    d.setAttribute("aria-checked", no === mod);
-    d.disabled = !adet;
-    sayi.textContent = adet ? `${adet} şarkı` : "Şarkı yok";
-    d.append(ad, sayi);
-    d.onclick = () => { modMenu(false); $("durum").focus(); modSec(no); };
-    return d;
-  }));
-  if (!cekirdek) return;
-  const u = document.createElement("button"), kalan = document.createElement("span");
-  u.type = "button";
-  u.id = "uyku";
-  u.setAttribute("role", "menuitem");
-  u.disabled = !basladi || duraklatildi;
-  kalan.textContent = uyku ? `${Math.ceil((uyku - Date.now()) / 60000)} dk kaldı` : "";
-  u.append(uyku ? "Uykuyu iptal et" : `${UYKU_DK} dakika sonra uyu`, kalan);
-  u.onclick = () => { modMenu(false); $("durum").focus(); uykuKur(uyku ? 0 : UYKU_DK); };
-  $("modlar").append(u);
-}
-function modMenu(acik) {
-  if (acik) modlariCiz();
-  $("modlar").hidden = !acik;
-  $("durum").setAttribute("aria-expanded", acik);
-  if (acik) $("modlar").querySelector('[aria-checked="true"]').focus({ preventScroll: true });
-}
-// Çalan şarkı seçilen duygudaysa kesilmez, değilse o duygudan bir şarkıya geçilir.
-function modSec(yeni) {
-  if (yeni === mod) return;
-  mod = yeni;
-  try { localStorage.setItem("lumivela-duygu", mod); } catch { /* yok */ }
-  kuyruk = karistir(uygun());
-  if (kuyruk.length > 1) kuyruk = kuyruk.filter(s => s !== calan);
-  if (basladi && mod && calan?.mod !== mod) { duraklatildi = false; sonraki(); }
-  else if (kuyruk.length) cekirdek?.hazirla(kuyruk[0].url);
-  durumYaz();
 }
 
 function karistir(liste) {
@@ -161,15 +156,13 @@ window.listeYenilendi = async () => {
   if (!yayin) return;
   const yeni = (await cekirdek.yayin()).sarkilar, eski = new Set(yayin.sarkilar.map(s => s.url)), bul = new Map(yeni.map(s => [s.url, s]));
   yayin.sarkilar = yeni;
-  if (mod && !yeni.some(s => s.mod === mod)) mod = "";
-  const uyan = new Set(uygun().map(s => s.url)), onceki = new Set(kuyruk.map(s => s.url));
-  kuyruk = kuyruk.filter(s => uyan.has(s.url)).map(s => bul.get(s.url));
-  for (const s of yeni) if (uyan.has(s.url) && !onceki.has(s.url) && (!eski.has(s.url) || mod && s.url !== calan?.url)) kuyruk.splice(Math.min(1, kuyruk.length) + Math.floor(Math.random() * kuyruk.length), 0, s);
+  kuyruk = kuyruk.filter(s => bul.has(s.url)).map(s => bul.get(s.url));
+  for (const s of yeni) if (!eski.has(s.url)) kuyruk.splice(Math.min(1, kuyruk.length) + Math.floor(Math.random() * kuyruk.length), 0, s);
   if (calan && bul.has(calan.url)) {
     calan = bul.get(calan.url);
     if (!muzik.loop) { rude.zambak(!!calan.zambak); rude.evren(calan.evren); if (calan.mod) rude.sarki(calan.url, null, calan.mod); }
   }
-  modlariCiz();
+  window.menuYenile?.();
   durumYaz();
 };
 
@@ -248,17 +241,32 @@ function yaz(metin, nadir) {
 }
 
 // Çalan şarkının bas/orta/tiz değerleri. Gizliyken hesaplanmaz, ekran açılınca yapılır.
-let analiz = null, analizBekliyor = false;
+let analiz = null, analizBekliyor = false, analizNo = 0;
 const analizler = new Map();
+// Bir şarkı bu cihazda yalnızca bir kez incelenir, sonucu saklanır.
+const ANALIZ_DEPO = "lumivela-analiz-1", analizAdi = ad => "analiz/" + encodeURIComponent(ad);
+async function sakliAnaliz(ad) {
+  try {
+    const a = await (await (await caches.open(ANALIZ_DEPO)).match(analizAdi(ad)))?.json(), ac = l => Float32Array.from(l, x => x / 255);
+    return a && { ...a, bant: a.bant.map(ac), vurus: ac(a.vurus) };
+  } catch { return null; }
+}
+async function analizSakla(ad, a) {
+  const kapa = l => Array.from(l, x => Math.round(x * 255));
+  try { await (await caches.open(ANALIZ_DEPO)).put(analizAdi(ad), new Response(JSON.stringify({ ...a, bant: a.bant.map(kapa), vurus: kapa(a.vurus) }))); } catch { /* Saklanamazsa sonraki sefer yeniden incelenir. */ }
+}
 async function analizEt() {
   if (document.hidden) { analizBekliyor = true; return; }
   analizBekliyor = false;
-  const src = muzik.src, iptal = () => muzik.src !== src;
+  if (analizNo === sarkiNo) return;   // Yalnızca ses ayarı değişti, şarkı aynı.
+  analizNo = sarkiNo;
+  const no = sarkiNo, src = hamUrl || muzik.src, iptal = () => no !== sarkiNo;
   try {
-    const ad = calan.url, sonuc = analizler.get(ad) || await sesAnalizi(src, muzik.duration, iptal);
+    const ad = calan.url, eski = analizler.get(ad) || await sakliAnaliz(ad), sonuc = eski || await sesAnalizi(src, muzik.duration, iptal);
     if (iptal()) return;
     analiz = sonuc;
     if (sonuc) analizler.set(ad, sonuc);
+    if (sonuc && !eski) analizSakla(ad, sonuc);
     const d = sonuc?.duygu;
     rude.sarki(ad, d?.length ? [0, 1].map(n => d.reduce((t, x) => t + x[n], 0) / d.length) : null, calan.mod);
   } catch (e) {
@@ -308,6 +316,7 @@ async function konus(acilis = false) {
     let caldi = false;
     if (a.url) {
       konusuyor = true;
+      kismayaBasla();
       anons.src = a.url;
       caldi = await new Promise(bitti => {
         kapat = () => bitti(true);
@@ -317,6 +326,7 @@ async function konus(acilis = false) {
       });
       anons.pause();
       konusuyor = false;
+      kismayaBasla();
     }
     if (!caldi) await bekle(okuma);
   } finally {
@@ -344,7 +354,7 @@ function sesIzniAl() {
 
 function sarkiCal() {
   if (!yayin.sarkilar.length) return;
-  if (!kuyruk.length) kuyruk = karistir(uygun());
+  if (!kuyruk.length) kuyruk = karistir(yayin.sarkilar);
   calan = kuyruk.shift();
   notuHazirla();
   sarkiyiGoster();
@@ -358,13 +368,17 @@ function sarkiCal() {
     () => { if (no === sarkiNo) muzik.onerror(); });
 }
 
-function baslat(url) {
+async function baslat(url) {
+  const no = sarkiNo;
+  hamUrl = url;
+  if (sesKilitli) url = await kisikYap(url).catch(() => hamUrl);
+  if (no !== sarkiNo) return;
   analiz = null;
   if (calan.mod) rude.sarki(calan.url, null, calan.mod);   // Duygusu belliyse rengi analizi beklemez.
   muzik.loop = false;
   muzik.src = url;
   // Sıradaki şarkı baştan hazır dursun, ekran kapalıyken geçişte beklenmesin.
-  if (!kuyruk.length) kuyruk = karistir(uygun());
+  if (!kuyruk.length) kuyruk = karistir(yayin.sarkilar);
   cekirdek?.hazirla(kuyruk[0].url);
   if (!duraklatildi) muzik.play().catch(() => {});
 }
@@ -416,24 +430,23 @@ async function karsila() {
   if (window.site.bekleyen()) konus();
 }
 
-// Telefon uygulamasının ve widget'ının düğmeleri buraya gelir: { mod } o duyguyu çalar, { cal } başlatır ya da duraklatır.
-window.radyoKomut = ({ mod: yeni, cal }) => {
+// Telefon uygulamasının ve widget'ının düğmesi buraya gelir: { cal } başlatır ya da duraklatır.
+window.radyoKomut = ({ cal }) => {
   if (!yayin?.sarkilar.length || karsiliyor) return false;
-  if (yeni !== undefined && (!yeni || yayin.sarkilar.some(s => s.mod === yeni))) modSec(yeni);
   const caliyor = basladi && !duraklatildi;
   if (cal !== undefined && cal !== caliyor) $("oynat").click();
   return true;
 };
 
 function durumYaz() {
-  const yayinda = basladi && !duraklatildi && !muzik.loop, ad = mod && DUYGULAR.find(x => x[0] === mod)[1];
-  $("durum").firstElementChild.textContent = !basladi ? ad || "Yayın kapalı" : duraklatildi ? "Duraklatıldı" : yayinda ? ad || "Yayında" : "Bağlanıyor";
+  const yayinda = basladi && !duraklatildi && !muzik.loop;
+  $("durum").firstElementChild.textContent = !basladi ? "Yayın kapalı" : duraklatildi ? "Duraklatıldı" : yayinda ? "Yayında" : "Bağlanıyor";
   $("durum").disabled = !yayin?.sarkilar.length;
   rude.uyu((!basladi || duraklatildi) && !karsiliyor);
   document.body.classList.toggle("kapali", !basladi);
   window.cihaz?.caliyor(basladi && !duraklatildi && !!calan);
   // Telefon uygulamasının widget'ı bunları gösterir.
-  window.cihaz?.bilgi?.(JSON.stringify({ ad: calan?.ad || "", sanatci: calan?.sanatci || "", mod: calan?.mod || "", secili: mod, modlar: [...new Set((yayin?.sarkilar || []).map(s => s.mod).filter(Boolean))] }));
+  window.cihaz?.bilgi?.(JSON.stringify({ ad: calan?.ad || "", sanatci: calan?.sanatci || "", mod: calan?.mod || "", secili: "", modlar: [] }));
   window.site?.durum(basladi && !duraklatildi && !!calan, calan);
   $("oynat").textContent = !basladi || duraklatildi ? "Başlat" : "Duraklat";
 }
@@ -457,15 +470,6 @@ $("oynat").onclick = () => {
   }
   durumYaz();
 };
-$("durum").onclick = () => modMenu($("modlar").hidden);
-$("modlar").onkeydown = o => {
-  const l = [...$("modlar").querySelectorAll("button:enabled")], yon = { ArrowDown: 1, ArrowUp: -1 }[o.key];
-  if (!yon) return;
-  o.preventDefault();
-  l[(l.indexOf(document.activeElement) + yon + l.length) % l.length].focus();
-};
-addEventListener("keydown", o => { if (o.key === "Escape" && !$("modlar").hidden) { modMenu(false); $("durum").focus(); } });
-addEventListener("pointerdown", o => { if (!$("modlar").hidden && !o.target.closest("#mod")) modMenu(false); });
 muzik.onended = sonraki;
 muzik.onplaying = () => {
   hata = 0;
@@ -480,6 +484,7 @@ muzik.onpause = () => {
   if (basladi && !duraklatildi && !muzik.ended && muzik.paused && muzik.currentTime > 0) { duraklatildi = true; durumYaz(); }
 };
 document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) ciz();
   if (!document.hidden && analizBekliyor) analizEt();
   if (!document.hidden && gorunce) { gorunce = false; konus(); }
 });
@@ -515,7 +520,7 @@ function ciz() {
   $("konum").value = Math.round(oran * 1000);
   if (muzik.duration) $("konum").setAttribute("aria-valuetext", `${sure(muzik.currentTime)} / ${sure(muzik.duration)}`);
 }
-muzik.ontimeupdate = () => { if (muzik.loop) return; sureSay(); ciz(); uykuBak(); };
+muzik.ontimeupdate = () => { if (muzik.loop) return; sureSay(); uykuBak(); if (!document.hidden) ciz(); };
 muzik.onloadedmetadata = () => { if (muzik.loop) return; ciz(); analizEt(); };
 addEventListener("resize", ciz);
 
@@ -525,11 +530,11 @@ addEventListener("resize", ciz);
   try {
     yayin = cekirdek ? await cekirdek.yayin() : await (await fetch("/api/yayin")).json();
     $("radyo").textContent = document.title = yayin.radyo_adi;
-    if (mod && !uygun().length) mod = "";
     durumYaz();
     // İlk şarkı Başlat'a basılmadan insin, dokununca beklenmesin.
-    if (window.site && yayin.sarkilar.length) { kuyruk = karistir(uygun()); cekirdek.hazirla(kuyruk[0].url); }
+    if (window.site && yayin.sarkilar.length) { kuyruk = karistir(yayin.sarkilar); cekirdek.hazirla(kuyruk[0].url); }
     if (window.site?.ilkGiris()) await karsila();
+    window.menuYenile?.();
     window.cihaz?.hazir?.();
   } catch {
     goster("Radyoya ulaşılamadı.", window.site ? "İnternetini kontrol et, sonra sayfayı yenile." : "Radyo penceresinin açık olduğundan emin ol, sonra sayfayı yenile.");

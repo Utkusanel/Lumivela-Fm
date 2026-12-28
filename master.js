@@ -179,11 +179,28 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
   // Kişilerin şarkılara yazdığı notlar, en yenisi üstte.
   function gelenleriCiz() {
     const l = ek.tumNotlar(), hepsi = [...sarkilar, ...ek.bekleyenler(sarkilar)], hal = JSON.stringify([l.map(n => [n.metin, n.zaman]), hepsi.length]);
-    $("m-gelen-durum").textContent = l.length ? "" : "Henüz not yok. Kişiler bir şarkıya not yazınca burada görünür.";
-    if (hal === gelenHal) return;
+    // Yanıt yazılırken liste altından kaymaz.
+    if (hal === gelenHal || $("m-gelen").querySelector("form:not([hidden])")) return;
     gelenHal = hal;
+    $("m-gelen-durum").textContent = l.length ? "" : "Henüz not yok. Kişiler bir şarkıya not yazınca burada görünür.";
     $("m-gelen").replaceChildren(...l.map(n => {
-      const li = oge(n.metin, `${n.p.ad}, ${an(n.zaman)}`);
+      const form = document.createElement("form"), alan = document.createElement("label"), yanit = Object.assign(document.createElement("textarea"), { rows: 2, maxLength: 300, required: true }), yolla = Object.assign(document.createElement("button"), { textContent: "Yolla", className: "ana" });
+      form.hidden = true;
+      alan.append(`${n.p.ad} için yanıtın. Bu şarkının notlarında görünür, şarkı başlayınca Rude söyler.`, yanit);
+      form.append(alan, yolla);
+      form.onsubmit = async o => {
+        o.preventDefault();
+        const metin = yanit.value.replace(/\s+/g, " ").trim(), durum = $("m-gelen-durum");
+        if (!metin || yolla.disabled) return;
+        yolla.disabled = true;
+        durum.textContent = "Yollanıyor";
+        try { await ek.notYolla(n.p, n.url, metin); yanit.value = ""; ac.click(); durum.textContent = "Yanıtın yollandı."; ek.oku().catch(() => {}); }
+        catch (h) { durum.textContent = h.message; }
+        yolla.disabled = false;
+      };
+      const ac = dugme("Yanıtla", `${n.p.ad} kişisinin notunu yanıtla: ${n.metin}`, d => { form.hidden = !form.hidden; d.textContent = form.hidden ? "Yanıtla" : "Kapat"; if (!form.hidden) yanit.focus(); });
+      const li = oge(n.metin, `${n.p.ad}, ${an(n.zaman)}`, ac);
+      li.append(form);
       li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "Şarkı: " + (hepsi.find(s => s.url === n.url)?.ad || "silinmiş") }));
       return li;
     }));
@@ -228,7 +245,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
       for (const n of s.notlar || []) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: `Rude: ${n}` }));
       for (const p of kasa.profiller) for (const n of p.ozel?.notlar?.[s.url] || []) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: `Rude, yalnızca ${p.ad}: ${n}` }));
       for (const n of ek.notlar(s.url)) {
-        const p = Object.assign(document.createElement("p"), { textContent: `${n.p.ad}: ${n.metin}` });
+        const p = Object.assign(document.createElement("p"), { textContent: `${n.benim ? `Sen, ${n.p.ad} için` : n.p.ad}: ${n.metin}` });
         li.firstChild.append(p);
       }
       if (s.zambak) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "Zambak açar" }));

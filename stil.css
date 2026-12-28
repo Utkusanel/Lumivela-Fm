@@ -7,21 +7,52 @@
 html{overflow-x:clip}
 body{min-height:100dvh;display:flex;flex-direction:column;justify-content:space-between;background:var(--zemin);color:var(--yazi);font:500 1rem/1.35 Bricolage,system-ui,sans-serif;padding:clamp(1rem,2.4vw,1.75rem);overflow-x:clip}
 header{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
-h1{font-size:1.125rem;font-weight:650}
-/* Durum yazısı aynı zamanda duygu seçme düğmesidir. */
-#mod{position:relative;z-index:3;margin:-12px 0}
+h1{font-size:1.125rem;font-weight:650;color:var(--ikimiz,inherit);transition:color .6s}
+/* İkimiz de buradaysak mavi, değilsek kırmızı. */
+:root[data-ikimiz=var]{--ikimiz:#6fb1ff}
+:root[data-ikimiz=yok]{--ikimiz:#ff6b6e}
+/* Durum yazısı aynı zamanda menü düğmesidir. */
+#mod{margin:-12px 0}
 #durum{display:flex;align-items:center;gap:.4rem;padding:0 .4rem;background:none;font-weight:500;white-space:nowrap}
 #durum::after{content:"";width:.4rem;height:.4rem;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-25%) rotate(45deg)}
 #durum:hover:enabled,#durum[aria-expanded=true]{background:none;color:var(--parlak)}
 #durum:disabled{opacity:1}
 #durum:disabled::after{display:none}
-#modlar{position:absolute;right:0;top:100%;width:13.5rem;padding:.35rem;border-radius:12px;background:var(--yuzey);box-shadow:0 12px 32px #0008}
-#modlar[hidden]{display:none}
-#modlar button{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0 .75rem;background:none;color:var(--parlak);text-align:left}
-#modlar button:hover:enabled{background:#303337}
-#modlar button[aria-checked=true]{background:#3a3d42}
-#modlar #uyku{margin-top:.35rem;border-radius:0 0 8px 8px;box-shadow:0 -1px #3a3d42}
-#modlar span{font-size:.875rem;font-weight:500;color:var(--yazi)}
+/* Saydam menü: Rude arkasından görünür. */
+header{position:relative;z-index:3}
+#menu{position:absolute;right:0;top:calc(100% + .6rem);width:min(23rem,100%);max-height:min(66dvh,34rem);display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:#1c1e21b8;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 0 0 1px #ffffff14,0 16px 40px #0007;color:var(--parlak);white-space:normal}
+#menu[hidden]{display:none}
+#menu small{font-size:.875rem;font-weight:500;color:#c3c6ca}
+#menu .ad{min-width:0;display:grid;text-align:left}
+#menu .ad>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#menu b{font-weight:600}
+#menu :is(ul,ol){list-style:none;padding:.4rem;overflow-y:auto;overscroll-behavior:contain;min-height:0}
+#menu ul button,#menu .alt button{display:flex;justify-content:space-between;align-items:center;gap:1rem;width:100%;min-height:54px;padding:.35rem .75rem;background:none;color:inherit;border-radius:10px;text-align:left}
+#menu .alt button{min-height:46px}
+#menu ul button>small{flex:none}
+#menu button:hover:enabled{background:#ffffff14}
+#menu small.yeni{color:#17181a;background:var(--parlak);border-radius:99px;padding:.1rem .55rem;font-weight:600}
+#menu-ikimiz{flex:none;padding:.8rem 1.15rem .1rem;font-size:.875rem;color:var(--ikimiz)}
+#menu .alt{flex:none;padding:.4rem;box-shadow:0 -1px #ffffff14}
+#menu .ust{flex:none;display:flex;align-items:center;gap:.25rem;padding:.4rem .75rem .4rem .4rem;box-shadow:0 1px #ffffff14}
+#menu-geri{flex:none;width:44px;min-width:0;padding:0;background:none;color:inherit;display:grid;place-items:center}
+#menu ol{flex:1;display:flex;flex-direction:column;gap:.75rem;padding:1rem .85rem;min-height:7rem}
+#menu ol li{max-width:85%;align-self:flex-start;display:grid;justify-items:start;gap:.15rem}
+#menu ol p{padding:.55rem .8rem;border-radius:14px 14px 14px 4px;background:#ffffff1f;overflow-wrap:anywhere}
+#menu ol .benim{align-self:flex-end;justify-items:end}
+#menu ol .benim p{background:#e9eaece6;color:#17181a;border-radius:14px 14px 4px 14px}
+#menu ol .bos{align-self:center;margin:auto;color:#c3c6ca;text-align:center}
+#menu ol div{display:flex;flex-wrap:wrap;align-items:center;gap:0 .75rem}
+#menu .sil{min-height:32px;min-width:0;padding:0 .25rem;background:none;font-size:.875rem;font-weight:500;color:#c3c6ca}
+#menu form{flex:none;display:flex;flex-wrap:wrap;gap:.5rem;align-items:flex-end;padding:0 .75rem}
+#menu :is(textarea,select){font:inherit;border:0;border-radius:10px;padding:.65rem .75rem;background:#ffffff1a;color:inherit}
+#menu select{width:100%}
+#menu option{color:#17181a}
+#menu textarea{flex:1;min-width:0;resize:none}
+#menu ::placeholder{color:#c3c6ca}
+#menu form .ana{min-width:0;background:var(--parlak);color:#17181a}
+#menu-durum{flex:none;min-height:1.6rem;padding:.2rem .85rem .4rem;font-size:.875rem;color:#c3c6ca}
+#durum.yeni::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:var(--parlak)}
 /* İlk girişte yalnızca Rude ve sözleri görünür, sonra radyo belirir. */
 header,footer{transition:opacity 1.2s}
 body.karsilama :is(header,footer){opacity:0;pointer-events:none}
