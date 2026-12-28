@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#17181a">
+<title>Lumivela FM</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="simge.png">
+<meta name="apple-mobile-web-app-title" content="Lumivela FM">
+<meta property="og:title" content="Lumivela FM">
+<meta property="og:description" content="Tek dinleyicili radyo.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://utkusanel.github.io/Lumivela-Fm/">
+<meta property="og:image" content="https://utkusanel.github.io/Lumivela-Fm/kart.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="simge.png">
+<link rel="stylesheet" href="stil.css?v=cb123b037f">
+</head>
+<body>
+<header>
+  <h1 id="radyo"></h1>
+  <div id="mod"><button id="durum" aria-haspopup="menu" aria-expanded="false" aria-controls="modlar" disabled><span>Yayın kapalı</span></button><div id="modlar" role="menu" aria-label="Duyguya göre çal" hidden></div></div>
+  <nav id="ust"><button id="yonet" hidden>Yönet</button><button id="sarkilar" hidden>Şarkılar</button><button id="cikis">Çıkış</button></nav>
+</header>
+<main>
+  <div id="rude" aria-hidden="true"><canvas width="600" height="600"></canvas></div>
+  <p id="yazi" aria-hidden="true"></p>
+  <form id="kilit" hidden>
+    <label for="anahtar">Bu radyo tek kişilik. Şifreyi yaz.</label>
+    <div>
+      <input id="anahtar" autocomplete="off" autocapitalize="none" autocorrect="off" enterkeyhint="go" spellcheck="false">
+      <button class="ana">Aç</button>
+    </div>
+    <p id="kilit-uyari" role="alert"></p>
+  </form>
+  <style>
+  /* Kilitliyken yalnızca Rude ve şifre kutusu görünür. Kutu, mesajların yerinde durur. */
+  body:has(#kilit:not([hidden])) :is(header,footer){visibility:hidden}
+  body:has(#kilit:not([hidden])) #yazi{display:none}
+  #kilit{position:relative;z-index:1;flex:none;min-height:var(--Y);width:min(24rem,100%);margin-top:clamp(.25rem,4dvh,2.25rem);display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:.75rem;text-align:center}
+  #kilit[hidden]{display:none}
+  #kilit label{font-size:1.125rem;font-weight:600;color:var(--parlak)}
+  #kilit div{display:flex;gap:.5rem}
+  #kilit button{min-width:6.5rem;background:var(--parlak);color:#17181a}
+  #anahtar{font:600 1.125rem/1 Chakra,Bricolage,sans-serif;flex:1;min-width:0;min-height:48px;padding:0 .75rem;border:0;border-radius:8px;background:var(--yuzey);color:var(--parlak);text-align:center}
+  #kilit-uyari{min-height:1.35em}
+  #mod{margin-left:auto}
+  #ust{display:flex;margin:-12px -.6rem -12px -.4rem}
+  #ust button{min-height:44px;padding:0 .6rem;background:none;font-weight:500}
+  #ust button:hover{background:none;color:var(--parlak);text-decoration:underline}
+  header>*,#ust button{white-space:nowrap}
+  @media(max-width:360px){header{font-size:.875rem;column-gap:.5rem}#ust{margin-inline:-.3rem}#ust button{padding:0 .3rem;font-size:inherit}}
+  </style>
+</main>
+<p id="okuyucu" aria-live="polite"></p>
+<footer>
+  <div id="ekran">
+    <p id="buyuk">Tek dinleyicili radyo. O da sensin.</p>
+    <p id="kucuk"></p>
+  </div>
+  <div id="kumanda">
+    <button id="oynat" class="ana">Başlat</button>
+  </div>
+  <div id="kadran">
+    <canvas id="cizgiler" aria-hidden="true"></canvas>
+    <input id="konum" type="range" min="0" max="1000" value="0" aria-label="Şarkıda ilerle" disabled>
+  </div>
+</footer>
+<script src="rude.js?v=7908f66b4d"></script>
+<script src="ses-analizi.js?v=186c31cd10"></script>
+<script src="cekirdek.js?v=3b44e18158"></script>
+<script src="kilit.js?v=6346c44b17" data-master="master.js?v=ed791c1daf" data-ekle="ekle.js?v=14226cd646" data-panel="panel.js?v=93c56a1910" data-duygu="duygu.js?v=6ae6892338" data-canli="https://lumivela-default-rtdb.europe-west1.firebasedatabase.app"></script>
+<script src="radyo.js?v=8704bc5404"></script>
+</body>
+</html>

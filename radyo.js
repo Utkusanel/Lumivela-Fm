@@ -1,0 +1,466 @@
+const $ = id => document.getElementById(id);
+const muzik = new Audio(), anons = new Audio();
+const KISIK = 0.15;
+const rude = rudeKur(document.querySelector("#rude canvas"));
+// Sitede ?kalp ile açılırsa nadir kalp her mesajda gelir. Yalnızca deneme için.
+const KALP_DENEME = location.search === "?kalp";
+let yayin, kuyruk = [], calan = null, sayac = 0, hata = 0;
+let basladi = false, duraklatildi = false, konusuyor = false, mesgul = false;
+// Uygulama sürümlerinde sayfanın içindeki çekirdek, tarayıcı sürümünde radyo.py cevap verir.
+const cekirdek = window.cekirdek;
+let kisma = 1, zamanlayici = 0, kapat = null, kesilmez = false, sirada = false, gorunce = false, susuyor = false, sarkiNo = 0;
+
+function goster(buyuk, kucuk = "") {
+  const ekran = $("ekran");
+  ekran.classList.add("degisiyor");
+  clearTimeout(zamanlayici);
+  zamanlayici = setTimeout(() => {
+    $("buyuk").textContent = buyuk;
+    $("buyuk").classList.toggle("uzun", buyuk.length > 45);
+    $("kucuk").textContent = kucuk;
+    ekran.classList.remove("degisiyor");
+  }, 250);
+}
+
+function sarkiyiGoster() {
+  if (calan) goster(calan.ad, calan.sanatci);
+  else goster("Çalacak şarkı yok.", cekirdek ? cekirdek.bosMesaj : "muzik klasörüne birkaç şarkı at, sonra sayfayı yenile.");
+}
+
+// Sesli mesaj sırasında müziği yumuşakça kısar, sonra geri açar.
+function sesiUygula() {
+  muzik.volume = kisma;
+}
+setInterval(() => {
+  const hedef = konusuyor ? KISIK : 1;
+  if (kisma === hedef) return;
+  kisma = Math.abs(hedef - kisma) < 0.05 ? hedef : kisma + Math.sign(hedef - kisma) * 0.05;
+  sesiUygula();
+}, 40);
+
+// Duygular. Seçilince yalnızca o duygudaki şarkılar çalar, seçim cihazda kalır.
+const DUYGULAR = [["", "Hepsi"], ["mutluluk", "Mutluluk"], ["huzur", "Huzur"], ["huzun", "Hüzün"], ["sinir", "Sinir"]];
+let mod = "";
+try { mod = localStorage.getItem("lumivela-duygu") || ""; } catch { /* yok */ }
+const uygun = () => mod ? yayin.sarkilar.filter(s => s.mod === mod) : yayin.sarkilar;
+
+function modlariCiz() {
+  $("modlar").replaceChildren(...DUYGULAR.map(([no, ad]) => {
+    const d = document.createElement("button"), sayi = document.createElement("span"), adet = yayin.sarkilar.filter(s => !no || s.mod === no).length;
+    d.type = "button";
+    d.dataset.mod = no;
+    d.setAttribute("role", "menuitemradio");
+    d.setAttribute("aria-checked", no === mod);
+    d.disabled = !adet;
+    sayi.textContent = adet ? `${adet} şarkı` : "Şarkı yok";
+    d.append(ad, sayi);
+    d.onclick = () => { modMenu(false); $("durum").focus(); modSec(no); };
+    return d;
+  }));
+}
+function modMenu(acik) {
+  if (acik) modlariCiz();
+  $("modlar").hidden = !acik;
+  $("durum").setAttribute("aria-expanded", acik);
+  if (acik) $("modlar").querySelector('[aria-checked="true"]').focus({ preventScroll: true });
+}
+// Çalan şarkı seçilen duygudaysa kesilmez, değilse o duygudan bir şarkıya geçilir.
+function modSec(yeni) {
+  if (yeni === mod) return;
+  mod = yeni;
+  try { localStorage.setItem("lumivela-duygu", mod); } catch { /* yok */ }
+  kuyruk = karistir(uygun());
+  if (kuyruk.length > 1) kuyruk = kuyruk.filter(s => s !== calan);
+  if (basladi && mod && calan?.mod !== mod) { duraklatildi = false; sonraki(); }
+  else if (kuyruk.length) cekirdek?.hazirla(kuyruk[0].url);
+  durumYaz();
+}
+
+function karistir(liste) {
+  const k = [...liste];
+  for (let i = k.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [k[i], k[j]] = [k[j], k[i]];
+  }
+  if (k.length > 1 && k[0] === calan) k.push(k.shift());
+  return k;
+}
+
+// Şarkıya yazılan not, o şarkı başlayınca söylenir. Birden çok not varsa her çalışta sıradaki gelir.
+let sarkiNotu = null;
+const notSira = new Map();
+function notuHazirla() {
+  const n = calan.notlar || [], i = notSira.get(calan.url) || 0;
+  sarkiNotu = n.length ? n[i % n.length] : null;
+  notSira.set(calan.url, i + 1);
+  if (calan.zambak) rude.zambakOr();
+  else rude.zambak(false);
+}
+
+// Sitede şarkı eklenince, silinince ya da notu değişince çağrılır. Çalan şarkı kesilmez.
+window.listeYenilendi = async () => {
+  if (!yayin) return;
+  const yeni = (await cekirdek.yayin()).sarkilar, eski = new Set(yayin.sarkilar.map(s => s.url)), bul = new Map(yeni.map(s => [s.url, s]));
+  yayin.sarkilar = yeni;
+  if (mod && !yeni.some(s => s.mod === mod)) mod = "";
+  const uyan = new Set(uygun().map(s => s.url)), onceki = new Set(kuyruk.map(s => s.url));
+  kuyruk = kuyruk.filter(s => uyan.has(s.url)).map(s => bul.get(s.url));
+  for (const s of yeni) if (uyan.has(s.url) && !onceki.has(s.url) && (!eski.has(s.url) || mod && s.url !== calan?.url)) kuyruk.splice(Math.min(1, kuyruk.length) + Math.floor(Math.random() * kuyruk.length), 0, s);
+  if (calan && bul.has(calan.url)) {
+    calan = bul.get(calan.url);
+    if (!muzik.loop) { rude.zambak(!!calan.zambak); rude.evren(calan.evren); if (calan.mod) rude.sarki(calan.url, null, calan.mod); }
+  }
+  modlariCiz();
+  durumYaz();
+};
+
+const anonsIste = async acilis => {
+  if (!acilis && sarkiNotu && !window.site?.bekleyen()) {
+    const metin = sarkiNotu;
+    sarkiNotu = null;
+    return { metin, url: null, nadir: false };
+  }
+  try {
+    if (cekirdek) return await cekirdek.anons(acilis, KALP_DENEME, dinlenen / 3600);
+    const c = await fetch("/api/anons" + (KALP_DENEME ? "?nadir=true" : acilis ? "?acilis=true" : "?saat=" + dinlenen / 3600));
+    return c.ok ? await c.json() : null;
+  } catch { return null; }
+};
+
+// Radyonun bu açılışta çaldığı süre, saniye. Duraklatma, uyku ve ileri sarma sayılmaz.
+let dinlenen = 0, sonYer = 0, sonAn = 0;
+function sureSay() {
+  const yer = muzik.currentTime, an = performance.now() / 1000, d = yer - sonYer;
+  if (d > 0 && d <= an - sonAn + 1) dinlenen += d;
+  sonYer = yer;
+  sonAn = an;
+}
+
+const bekle = ms => new Promise(r => { kapat = r; setTimeout(r, ms); });
+
+// Rude'un yazısı: her harfin yerinden karakterler yana doğru akar, asıl harf sırayla gelip durur. Son harfin oturma süresini ve sözcüklerin anlarını verir.
+const SAKIN = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const DONEN = "ABCDEFGHJKLMNPRSTUVYZ0123456789#/+=<>";
+function yaz(metin, nadir) {
+  const y = $("yazi"), harfler = [];
+  $("okuyucu").textContent = metin;
+  y.classList.toggle("kirik", nadir);
+  y.replaceChildren(...metin.split(" ").flatMap(k => {
+    const kelime = document.createElement("span");
+    kelime.className = "kelime";
+    for (const h of k) {
+      const s = document.createElement("span");
+      s.className = "harf";
+      s.textContent = h;
+      harfler.push(s);
+      kelime.append(s);
+    }
+    return [kelime, " "];
+  }));
+  // Rude'un altındaki alana sığan en büyük punto.
+  // 60 harften uzun mesajda yazı kademeli küçülür.
+  let punto = Math.min(32, 19 + innerWidth / 100) * Math.max(.66, Math.min(1, 1 - (metin.length - 60) / 220));
+  const sigmaz = () => harfler.length && harfler.at(-1).offsetTop + harfler.at(-1).offsetHeight > y.clientHeight + 1 || y.scrollWidth > y.clientWidth + 1;
+  do y.style.fontSize = punto + "px"; while (sigmaz() && --punto > 12);
+  if (SAKIN) return { sure: 0, sozler: [] };
+  const ara = Math.min(42, 4200 / harfler.length);
+  const enler = harfler.map(s => s.getBoundingClientRect().width);
+  harfler.forEach((s, i) => {
+    const adet = 6 + Math.floor(Math.random() * 5), serit = document.createElement("span");
+    serit.className = "serit";
+    for (let n = 0; n <= adet; n++) {
+      const g = document.createElement("i");
+      // Asıl harften önceki göz boş, yanında iz kalmasın.
+      g.textContent = n === adet ? s.textContent : n === adet - 1 ? "" : DONEN[Math.floor(Math.random() * DONEN.length)];
+      serit.append(g);
+    }
+    serit.style.cssText = `--adet:${adet};--sure:${adet * 95}ms;--bekle:${Math.round(i * ara)}ms`;
+    s.style.width = enler[i] + "px";
+    s.replaceChildren(serit);
+  });
+  // Her sözcüğün harfleri akarken Rude da kıpırdar, sözcük aralarında durulur.
+  let n = 0;
+  const sozler = metin.split(" ").map(k => { const bas = n * ara; n += [...k].length; return [bas + 120, n * ara + 260]; });
+  return { sure: harfler.length * ara + 950, sozler };
+}
+
+// Çalan şarkının bas/orta/tiz değerleri. Gizliyken hesaplanmaz, ekran açılınca yapılır.
+let analiz = null, analizBekliyor = false;
+const analizler = new Map();
+async function analizEt() {
+  if (document.hidden) { analizBekliyor = true; return; }
+  analizBekliyor = false;
+  const src = muzik.src, iptal = () => muzik.src !== src;
+  try {
+    const ad = calan.url, sonuc = analizler.get(ad) || await sesAnalizi(src, muzik.duration, iptal);
+    if (iptal()) return;
+    analiz = sonuc;
+    if (sonuc) analizler.set(ad, sonuc);
+    const d = sonuc?.duygu;
+    rude.sarki(ad, d?.length ? [0, 1].map(n => d.reduce((t, x) => t + x[n], 0) / d.length) : null, calan.mod);
+  } catch (e) {
+    console.warn("Şarkı analiz edilemedi, Rude genel bir ritimle oynar.", e);
+    if (!iptal()) rude.sarki(calan.url, null, calan.mod);
+  }
+}
+rude.dinle(() => {
+  if (muzik.paused || !muzik.currentTime) return null;
+  const t = muzik.currentTime;
+  if (!analiz) return [.3 + .2 * Math.sin(t * 2.1), .3 + .15 * Math.sin(t * 1.3), .2];
+  const f = Math.min(analiz.bant[0].length - 1, Math.floor(t * analiz.kare));
+  return analiz.bant.map(b => b[f]);
+});
+
+// Şarkının o anki duygusu. Duraklatınca Rude kaldığı duyguda bekler.
+rude.duygu(() => analiz && analiz.duygu[Math.min(analiz.duygu.length - 1, Math.floor(muzik.currentTime))]);
+
+// Sitede yeni bir yazı gelince çağrılır.
+window.yeniMesaj = () => { if (window.site?.bekleyen()) konus(); };
+
+// Mesajı Rude yazar. Ses dosyası varsa çalar, yoksa okuma süresi kadar bekler.
+async function konus(acilis = false) {
+  if (mesgul) return;
+  // Duraklatınca Rude uyur ve susar, uyanınca kaldığı yerden konuşur. Yalnızca sana gelen canlı yazı onu uyandırır.
+  if (duraklatildi && !window.site?.bekleyen()) { susuyor = true; return; }
+  // Kimse bakmıyorken konuşma. Nadir kalp boşa gitmesin, ekran açılınca gelsin.
+  if (document.hidden) { gorunce = true; return; }
+  mesgul = true;
+  try {
+    const a = await anonsIste(acilis);
+    if (!a) return;
+    kesilmez = a.nadir || !!a.ozel;
+    // Son harf oturduktan sonra rahat okuma payı.
+    const { sure: yazma, sozler } = yaz(a.metin, a.nadir);
+    let okuma = yazma + 3500 + a.metin.split(" ").length * 420;
+    $("yazi").classList.add("acik");
+    if (a.nadir) rude.kalp();
+    else rude.konus(sozler);
+    let caldi = false;
+    if (a.url) {
+      konusuyor = true;
+      anons.src = a.url;
+      caldi = await new Promise(bitti => {
+        kapat = () => bitti(true);
+        anons.onended = () => bitti(true);
+        anons.onerror = () => bitti(false);
+        if (!duraklatildi) anons.play().catch(e => { if (e.name !== "AbortError") bitti(false); });
+      });
+      anons.pause();
+      konusuyor = false;
+    }
+    if (!caldi) await bekle(okuma);
+  } finally {
+    kapat = null;
+    $("yazi").classList.remove("acik");
+    rude.sus();
+    mesgul = konusuyor = kesilmez = false;
+    if (sirada || sarkiNotu || window.site?.bekleyen()) { sirada = false; konus(); }
+  }
+}
+
+// Telefon tarayıcıları sesi yalnızca dokunma anında açar. Şarkı hazırlanana kadar sessizlik çalıp izni alır.
+const SESSIZ = (() => {
+  const n = 4000, b = new Uint8Array(44 + n), v = new DataView(b.buffer), yaz = (y, s) => [...s].forEach((h, i) => { b[y + i] = h.charCodeAt(0); });
+  yaz(0, "RIFF"); v.setUint32(4, 36 + n, true); yaz(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); yaz(36, "data"); v.setUint32(40, n, true);
+  b.fill(128, 44);
+  return "data:audio/wav;base64," + btoa(String.fromCharCode(...b));
+})();
+function sesIzniAl() {
+  muzik.loop = true;
+  muzik.src = SESSIZ;
+  muzik.play().catch(() => {});
+}
+
+function sarkiCal() {
+  if (!yayin.sarkilar.length) return;
+  if (!kuyruk.length) kuyruk = karistir(uygun());
+  calan = kuyruk.shift();
+  notuHazirla();
+  sarkiyiGoster();
+  if (window.site && "mediaSession" in navigator) navigator.mediaSession.metadata = new MediaMetadata({
+    title: calan.ad, artist: calan.sanatci || yayin.radyo_adi,
+    artwork: [...document.querySelectorAll('link[rel="apple-touch-icon"]')].map(l => ({ src: l.href, sizes: "512x512", type: "image/png" })) });
+  const no = ++sarkiNo;
+  if (!cekirdek) return baslat(calan.url);
+  cekirdek.dosya(calan.url).then(
+    url => { if (no === sarkiNo) baslat(url); },
+    () => { if (no === sarkiNo) muzik.onerror(); });
+}
+
+function baslat(url) {
+  analiz = null;
+  if (calan.mod) rude.sarki(calan.url, null, calan.mod);   // Duygusu belliyse rengi analizi beklemez.
+  muzik.loop = false;
+  muzik.src = url;
+  // Sıradaki şarkı baştan hazır dursun, ekran kapalıyken geçişte beklenmesin.
+  if (!kuyruk.length) kuyruk = karistir(uygun());
+  cekirdek?.hazirla(kuyruk[0].url);
+  if (!duraklatildi) muzik.play().catch(() => {});
+}
+
+function sonraki() {
+  sarkiCal();
+  sayac++;
+  if (sayac >= yayin.aralik || sarkiNotu) {
+    sayac = 0;
+    // Açık mesaj yeni şarkınınkine yer açar. Nadir kalp ise yarıda kesilmez.
+    if (!mesgul) konus();
+    else if (!kesilmez) { sirada = true; if (kapat) kapat(); }
+  }
+}
+
+// Kişinin bu cihazdaki ilk girişi: Rude uyanır, tek başına konuşur, sonra radyo görünür. Dokununca atlanır.
+let karsiliyor = false;
+async function karsila() {
+  const satirlar = await cekirdek.karsilama();
+  if (!satirlar.length) return;
+  karsiliyor = mesgul = true;
+  document.body.classList.add("karsilama");
+  let atla;
+  const atlandi = new Promise(r => { atla = r; }), dur = ms => Promise.race([bekle(ms), atlandi]);
+  addEventListener("pointerdown", atla, { once: true });
+  addEventListener("keydown", atla, { once: true });
+  let bitti = false;
+  atlandi.then(() => { bitti = true; });
+  rude.uyu(true);
+  await dur(1800);
+  rude.uyu(false);
+  await dur(900);
+  for (const metin of satirlar) {
+    if (bitti) break;
+    const { sure, sozler } = yaz(metin, false);
+    $("yazi").classList.add("acik");
+    rude.konus(sozler);
+    await dur(sure + 1400 + metin.split(" ").length * 330);
+    $("yazi").classList.remove("acik");
+    rude.sus();
+    await dur(600);
+  }
+  removeEventListener("pointerdown", atla);
+  removeEventListener("keydown", atla);
+  karsiliyor = mesgul = false;
+  document.body.classList.remove("karsilama");
+  window.site.karsilandi();
+  durumYaz();
+  if (window.site.bekleyen()) konus();
+}
+
+// Telefon uygulamasının ve widget'ının düğmeleri buraya gelir: { mod } o duyguyu çalar, { cal } başlatır ya da duraklatır.
+window.radyoKomut = ({ mod: yeni, cal }) => {
+  if (!yayin?.sarkilar.length || karsiliyor) return false;
+  if (yeni !== undefined && (!yeni || yayin.sarkilar.some(s => s.mod === yeni))) modSec(yeni);
+  const caliyor = basladi && !duraklatildi;
+  if (cal !== undefined && cal !== caliyor) $("oynat").click();
+  return true;
+};
+
+function durumYaz() {
+  const yayinda = basladi && !duraklatildi && !muzik.loop, ad = mod && DUYGULAR.find(x => x[0] === mod)[1];
+  $("durum").firstElementChild.textContent = !basladi ? ad || "Yayın kapalı" : duraklatildi ? "Duraklatıldı" : yayinda ? ad || "Yayında" : "Bağlanıyor";
+  $("durum").disabled = !yayin?.sarkilar.length;
+  rude.uyu((!basladi || duraklatildi) && !karsiliyor);
+  document.body.classList.toggle("kapali", !basladi);
+  window.cihaz?.caliyor(basladi && !duraklatildi && !!calan);
+  window.cihaz?.bilgi?.(calan?.ad || "", calan?.sanatci || "", calan?.mod || "", mod);
+  window.site?.durum(basladi && !duraklatildi && !!calan, calan);
+  $("oynat").textContent = !basladi || duraklatildi ? "Başlat" : "Duraklat";
+}
+
+$("oynat").onclick = () => {
+  if (!yayin) return;
+  if (!basladi) {
+    basladi = true;
+    if (window.site && yayin.sarkilar.length) sesIzniAl();
+    $("konum").disabled = !yayin.sarkilar.length;
+    konus(true);
+    if (yayin.sarkilar.length) sarkiCal();
+    else sarkiyiGoster();
+  } else {
+    duraklatildi = !duraklatildi;
+    if (duraklatildi) { muzik.pause(); anons.pause(); }
+    else {
+      if (calan) muzik.play().catch(() => {});
+      if (konusuyor && anons.src && !anons.ended) anons.play().catch(() => {});
+    }
+  }
+  durumYaz();
+};
+$("durum").onclick = () => modMenu($("modlar").hidden);
+$("modlar").onkeydown = o => {
+  const l = [...$("modlar").querySelectorAll("button:enabled")], yon = { ArrowDown: 1, ArrowUp: -1 }[o.key];
+  if (!yon) return;
+  o.preventDefault();
+  l[(l.indexOf(document.activeElement) + yon + l.length) % l.length].focus();
+};
+addEventListener("keydown", o => { if (o.key === "Escape" && !$("modlar").hidden) { modMenu(false); $("durum").focus(); } });
+addEventListener("pointerdown", o => { if (!$("modlar").hidden && !o.target.closest("#mod")) modMenu(false); });
+muzik.onended = sonraki;
+muzik.onplaying = () => {
+  hata = 0;
+  if (duraklatildi) duraklatildi = false;
+  // İşaretli şarkı çalarken Rude şarkı bitene kadar zambaktır.
+  if (!muzik.loop) { rude.zambak(!!calan.zambak); rude.evren(calan.evren); }
+  if (susuyor) { susuyor = false; konus(); }
+  durumYaz();
+};
+// Telefon görüşmesi gibi dışarıdan gelen duraklatmada düğme de duraklatılmış görünsün.
+muzik.onpause = () => {
+  if (basladi && !duraklatildi && !muzik.ended && muzik.paused && muzik.currentTime > 0) { duraklatildi = true; durumYaz(); }
+};
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && analizBekliyor) analizEt();
+  if (!document.hidden && gorunce) { gorunce = false; konus(); }
+});
+muzik.onerror = () => {
+  if (++hata < Math.max(3, yayin.sarkilar.length)) sarkiCal();
+  else goster("Şarkılar açılamadı.", window.site ? "Bağlantı gelince kendiliğinden devam eder." : "Dosyaları kontrol et ya da radyoyu yeniden başlat.");
+};
+addEventListener("online", () => { if (window.site && basladi && hata) { hata = 0; sarkiCal(); } });
+$("konum").oninput = e => {
+  if (muzik.duration) muzik.currentTime = e.target.value / 1000 * muzik.duration;
+  ciz();
+};
+
+const sure = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+// Frekans kadranı aynı zamanda şarkının ilerleme çubuğu.
+function ciz() {
+  const c = $("cizgiler"), k = window.devicePixelRatio || 1, g = c.clientWidth, y = c.clientHeight;
+  if (c.width !== Math.round(g * k)) c.width = Math.round(g * k);
+  if (c.height !== Math.round(y * k)) c.height = Math.round(y * k);
+  const x = c.getContext("2d");
+  x.setTransform(k, 0, 0, k, 0, 0);
+  x.clearRect(0, 0, g, y);
+  x.fillStyle = "#4a4d52";
+  const adet = Math.max(40, Math.round(g / 14));
+  for (let i = 0; i <= adet; i++) {
+    const boy = i % 10 === 0 ? y * .6 : i % 5 === 0 ? y * .42 : y * .25;
+    x.fillRect(i / adet * (g - 2), y - boy, 2, boy);
+  }
+  const oran = muzik.duration ? muzik.currentTime / muzik.duration : 0;
+  x.fillStyle = rude.renk();
+  x.fillRect(oran * (g - 3), 0, 3, y);
+  $("konum").value = Math.round(oran * 1000);
+  if (muzik.duration) $("konum").setAttribute("aria-valuetext", `${sure(muzik.currentTime)} / ${sure(muzik.duration)}`);
+}
+muzik.ontimeupdate = () => { if (muzik.loop) return; sureSay(); ciz(); };
+muzik.onloadedmetadata = () => { if (muzik.loop) return; ciz(); analizEt(); };
+addEventListener("resize", ciz);
+
+(async () => {
+  ciz();
+  durumYaz();
+  try {
+    yayin = cekirdek ? await cekirdek.yayin() : await (await fetch("/api/yayin")).json();
+    $("radyo").textContent = document.title = yayin.radyo_adi;
+    if (mod && !uygun().length) mod = "";
+    durumYaz();
+    // İlk şarkı Başlat'a basılmadan insin, dokununca beklenmesin.
+    if (window.site && yayin.sarkilar.length) { kuyruk = karistir(uygun()); cekirdek.hazirla(kuyruk[0].url); }
+    if (window.site?.ilkGiris()) await karsila();
+    window.cihaz?.hazir?.();
+  } catch {
+    goster("Radyoya ulaşılamadı.", window.site ? "İnternetini kontrol et, sonra sayfayı yenile." : "Radyo penceresinin açık olduğundan emin ol, sonra sayfayı yenile.");
+  }
+})();

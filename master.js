@@ -1,0 +1,378 @@
+// Yönetim sayfası: master kişi (şifre) ve şarkı ekler, siler, şarkılara not yazar, kimin ne dinlediğini görür.
+// Kişilerin eklediği şarkılar bu sayfa açılınca Firebase'den depoya taşınır.
+// Kişiler ve şarkılar burada şifrelenip GitHub deposuna kaydedilir. Yazılar ve durum Firebase üzerinden gelir.
+window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, yaziYolla, durumOku, durumMetni, an, b64, bayt, gizle, gizleHam, turet, coz, cik, don, ek }) => {
+  const { rastgele, oge, dugme, silDugmesi, alanlar, DUYGULAR, TUR, secici } = panel;
+  const DEPO = `https://api.github.com/repos/${location.hostname.split(".")[0]}/${location.pathname.split("/")[1]}`;
+  const SAKLA = "lumivela-fm-github";
+  const json = b => JSON.parse(new TextDecoder().decode(b));
+  const al = ham => crypto.subtle.importKey("raw", ham, "AES-GCM", false, ["encrypt", "decrypt"]);
+  let jeton = "";
+
+  async function api(yol, secenek = {}) {
+    let c;
+    try {
+      c = await fetch(DEPO + yol, { cache: "no-store", ...secenek, headers: { authorization: "Bearer " + jeton, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...secenek.headers } });
+    } catch { throw new Error("GitHub'a ulaşılamadı. İnternetini kontrol et."); }
+    if (c.ok) return c;
+    const h = new Error(c.status === 401 ? "GitHub anahtarı geçersiz ya da süresi dolmuş. Aşağıdan yenisini gir."
+      : c.status === 403 ? "Anahtarın bu depoya yazma izni yok. Contents iznini Read and write yap."
+      : c.status === 404 ? "Anahtar bu depoyu göremiyor. Oluştururken Lumivela-Fm deposunu seç." : `GitHub kabul etmedi (${c.status}).`);
+    h.kod = c.status;
+    throw h;
+  }
+  const yolla = (yol, govde, method = "POST") => api(yol, { method, body: JSON.stringify(govde) }).then(c => c.json());
+
+  // Depodaki en son hali okur, değişikliği tek seferde kaydeder. Araya başka kayıt girerse baştan dener.
+  async function kaydet(aciklama, degistir) {
+    for (let deneme = 0; ; deneme++) {
+      const bas = (await (await api("/git/ref/heads/main")).json()).object.sha;
+      const oku = async (yol, k) => {
+        try { return json(await coz(await (await api(`/contents/${yol}?ref=${bas}`, { headers: { accept: "application/vnd.github.raw+json" } })).arrayBuffer(), k)); }
+        catch (h) { if (h.kod === 404) return null; throw h; }
+      };
+      const yeni = await oku(kasaYolu, kasaAnahtari);
+      if (!yeni) throw new Error("Master kaydı depoda bulunamadı.");
+      const dosyalar = await degistir(yeni, oku);
+      dosyalar[kasaYolu] = await gizle(yeni, kasaAnahtari);
+      const agac = [];
+      for (const [path, veri] of Object.entries(dosyalar)) {
+        agac.push({ path, mode: "100644", type: "blob", sha: veri?.sha || veri && (await yolla("/git/blobs", { content: b64(veri), encoding: "base64" })).sha });
+      }
+      const taban = (await (await api("/git/commits/" + bas)).json()).tree.sha;
+      const tree = (await yolla("/git/trees", { base_tree: taban, tree: agac })).sha;
+      const sha = (await yolla("/git/commits", { message: aciklama, tree, parents: [bas] })).sha;
+      try { await yolla("/git/refs/heads/main", { sha }, "PATCH"); }
+      catch (h) { if ((h.kod === 422 || h.kod === 409) && deneme < 3) continue; throw h; }
+      kasa = yeni;
+      await degisti(yeni);
+      return;
+    }
+  }
+
+  // Şarkı listesini depodaki son halinden okuyup değiştirir. is(): { veri, liste, dosyalar, K } üzerinde çalışır.
+  let sarkilar = [];
+  const sarkiKaydet = is => kaydet("Şarkılar güncellendi", async (yeni, oku) => {
+    const K = await al(bayt(yeni.icerik)), liste = await oku("veri/liste.bin", K), eski = "veri/" + liste?.["/veri/liste.json"]?.[0];
+    const veri = liste && await oku(eski, K);
+    if (!veri) throw new Error("Şarkı listesi depoda bulunamadı.");
+    const dosyalar = { [eski]: null }, ad = rastgele() + ".bin";
+    is({ veri, liste, dosyalar });
+    liste["/veri/liste.json"] = [ad, "application/json"];
+    dosyalar["veri/" + ad] = await gizle(veri, K);
+    dosyalar["veri/liste.bin"] = await gizle(liste, K);
+    sarkilar = veri.sarkilar;
+    return dosyalar;
+  });
+
+  const kutu = document.createElement("section");
+  kutu.id = "master";
+  kutu.innerHTML = `
+  <div class="ust"><h1>Yönet</h1><div class="dugmeler"><button id="m-dinle">Radyoya dön</button><button id="m-cik">Çıkış</button></div></div>
+  <section id="m-bagla" hidden><h2>GitHub'a bağla</h2>
+    <p>Şarkı ve kişi eklemek ya da silmek için bir kez GitHub anahtarı gerekir.</p>
+    <ol><li><a href="https://github.com/settings/personal-access-tokens/new?name=Lumivela+FM&target_name=${location.hostname.split(".")[0]}&expires_in=365&contents=write" target="_blank" rel="noreferrer">GitHub'da anahtar sayfasını aç</a>. Ad, süre ve izin dolu gelir.</li>
+    <li>Repository access: <b>Only select repositories</b>, sonra <b>${location.pathname.split("/")[1]}</b>.</li>
+    <li>Permissions altında <b>Contents: Read and write</b> yazdığına bak.</li>
+    <li>En alttan <b>Generate token</b> de, çıkan anahtarı buraya yapıştır.</li></ol>
+    <form id="m-anahtar"><label>GitHub anahtarı<input type="password" autocomplete="off" required></label><button class="ana">Bağla</button></form>
+    <p class="durum" id="m-bagla-durum" role="status"></p></section>
+  <section id="m-yaz-alan"><h2>Yazı yolla</h2><form id="m-yaz">
+    <label for="m-kime">Kime</label><select id="m-kime"></select>
+    <label for="m-metin">Yazı</label><textarea id="m-metin" rows="4" maxlength="300" required></textarea>
+    <button class="ana">Yolla</button></form><p class="durum" id="m-yolla-durum" role="status"></p></section>
+  <section><h2>Kişiler</h2><ul id="m-kisiler"></ul><p class="durum" id="m-kisi-durum" role="status"></p></section>
+  <section><h2>Şarkılar</h2><ul id="m-sarkilar"></ul><p class="durum" id="m-sarki-durum" role="status"></p></section>
+  <section><h2>Şarkı ekle</h2><form id="m-sarki-ekle">
+    <label>Ses dosyası (MP3, en çok 25 MB, birden çok seçebilirsin)<input type="file" id="m-dosya" multiple accept=".mp3,.m4a,.ogg,.opus,.wav,.flac,audio/*"></label>
+    <ul id="m-secilen"></ul><button class="ana" id="m-sarki-yolla" hidden>Ekle</button></form><p class="durum" id="m-dosya-durum" role="status"></p></section>
+  <section><h2>Rude'un mesajları</h2><form id="m-mesaj">
+    <label>Ne zaman söylesin?<select id="m-bolum"></select></label>
+    <label id="m-gun-alan" hidden>Gün<input type="date" id="m-gun"></label>
+    <label><span id="m-mesaj-ad"></span><textarea id="m-mesajlar" rows="8" maxlength="8000"></textarea></label>
+    <button class="ana">Kaydet</button></form><p class="durum" id="m-mesaj-durum" role="status"></p></section>
+  <section><h2>Kişi ekle</h2>
+    <form id="m-ekle"><label>Ad<input id="m-ad" maxlength="40" autocomplete="off" required></label>
+    <label>Şifre<input id="m-sifre" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><button class="ana">Ekle</button></form>
+    <p class="durum" id="m-ekle-durum" role="status"></p></section>`;
+  document.body.append(kutu);
+  document.body.classList.add("master");
+  const $ = i => document.getElementById(i);
+
+  // Tahmini zor ama söylemesi kolay: dört uydurma sözcük.
+  const uret = () => [0, 1, 2, 3].map(() => [...crypto.getRandomValues(new Uint8Array(4))].map((n, i) => i % 2 ? "aeiou"[n % 5] : "bdfgklmnprstvyzh"[n % 16]).join("")).join(" ");
+  let mesgul = false;
+  async function yap(durum, bekleme, tamam, is) {
+    if (mesgul) return false;
+    if (!jeton) { $("m-bagla").hidden = false; $(durum).textContent = "Önce yukarıdan GitHub'a bağlan."; $("m-bagla").scrollIntoView({ block: "start" }); return false; }
+    mesgul = true;
+    $(durum).textContent = bekleme;
+    try { await is(); $(durum).textContent = tamam; return true; }
+    catch (h) { $(durum).textContent = h.message; if (h.kod) $("m-bagla").hidden = false; return false; }
+    finally { mesgul = false; ciz(); }
+  }
+
+  function ciz() {
+    const kime = $("m-kime").value;
+    $("m-kime").replaceChildren(new Option("Herkes", ""), ...kisiler().map(p => new Option(p.ad, p.id)));
+    if (kisiler().some(p => p.id === kime)) $("m-kime").value = kime;
+    $("m-kisiler").replaceChildren(...kisiler().map(kanal => { const p = kasa.profiller.find(x => x.id === kanal.id); return oge(p.ad, "Şifre: " + p.sifre,
+      dugme("Kopyala", p.ad + " şifresini kopyala", async d => { try { await navigator.clipboard.writeText(p.sifre); d.textContent = "Kopyalandı"; } catch { d.textContent = "Olmadı"; } }),
+      silDugmesi(p.ad + " kişisini sil", () => yap("m-kisi-durum", "Siliniyor", p.ad + " silindi. Şifresi 1-2 dakika içinde kapanır.", () => kaydet("Kişiler güncellendi", yeni => {
+        yeni.profiller = yeni.profiller.filter(x => x.id !== p.id);
+        return { [`veri/profil/${p.id}.dat`]: null };
+      }).then(() => Promise.all([canliIste(kanal, "", "DELETE").catch(() => {}), ek.hepsiniSil(kanal)]))))); }));
+    // Kişinin durumu adının altında, ayrı satırda.
+    kisiler().forEach((p, i) => {
+      const d = document.createElement("p");
+      d.id = "m-d-" + p.id;
+      d.className = "aktif";
+      $("m-kisiler").children[i].firstChild.append(d);
+    });
+    durumlariCiz();
+  }
+
+  async function durumBak() {
+    if (document.hidden || !kutu.isConnected) return;
+    try {
+      await Promise.all(kisiler().map(durumOku));
+      if (canliHata) { canliHata = false; $("m-kisi-durum").textContent = ""; }
+    } catch (h) { canliHata = true; $("m-kisi-durum").textContent = h.message; }
+    durumlariCiz();
+  }
+  let canliHata = false;
+  function durumlariCiz() {
+    for (const p of kisiler()) {
+      const e = $("m-d-" + p.id), d = durumMetni(p);
+      if (!e) continue;
+      e.textContent = d.metin;
+      e.classList.toggle("acik", d.acik);
+    }
+  }
+  function sarkilariCiz() {
+    const bekleyen = ek.bekleyenler(sarkilar);
+    $("m-sarkilar").replaceChildren(...[...sarkilar, ...bekleyen].map(s => {
+      const i = s.ad.indexOf(" - "), form = document.createElement("form"), a = alanlar(s.ad, s.notlar || [], s.zambak, s.mod, s.evren), tamam = Object.assign(document.createElement("button"), { textContent: "Kaydet", className: "ana" });
+      form.hidden = true;
+      form.append(...a.dugumler, tamam);
+      form.onsubmit = o => {
+        o.preventDefault();
+        const y = a.oku();
+        if (y.bos) { $("m-sarki-durum").textContent = "Şarkının adı boş kalamaz."; return; }
+        sarkiIsi("Kaydediliyor", "Kaydedildi. 2-3 dakika içinde radyoya geçer.", ({ veri }) => {
+          const h = veri.sarkilar.find(x => x.url === s.url);
+          if (!h) throw new Error("Bu şarkı silinmiş. Sayfayı yenile.");
+          h.ad = y.ad; h.notlar = y.notlar; h.zambak = y.zambak; h.mod = y.mod; h.evren = y.evren;
+        });
+      };
+      const kisi = kisiler().find(p => p.id === s.ekleyen);
+      const li = oge(i < 0 ? s.ad : s.ad.slice(i + 3), i < 0 ? "" : s.ad.slice(0, i),
+        ...(bekleyen.includes(s) ? [] : [dugme("Düzenle", s.ad + " adını, duygusunu ve notlarını düzenle", d => { form.hidden = !form.hidden; d.textContent = form.hidden ? "Düzenle" : "Kapat"; if (!form.hidden) form.querySelector("textarea").focus(); })]),
+        silDugmesi(s.ad + " şarkısını sil", async () => {
+          if (!bekleyen.includes(s) && !await sarkiIsi("Siliniyor", "Şarkı silindi.", x => cikar(x, s.url))) return;
+          try { await ek.sarkiSil(s.url); $("m-sarki-durum").textContent = "Şarkı silindi."; }
+          catch (h) { $("m-sarki-durum").textContent = h.message; }
+          sarkilariCiz();
+        }));
+      if (kisi) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: `${kisi.ad} ekledi` + (bekleyen.includes(s) ? ", kalıcı kayıt bekliyor" : "") }));
+      li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "Duygusu: " + (DUYGULAR.find(x => x[0] === (s.mod || "")) || DUYGULAR[0])[1] }));
+      for (const n of s.notlar || []) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: `Rude: ${n}` }));
+      for (const n of ek.notlar(s.url)) {
+        const p = Object.assign(document.createElement("p"), { textContent: `${n.p.ad}: ${n.metin}` });
+        li.firstChild.append(p);
+      }
+      if (s.zambak) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "Zambak açar" }));
+      if (s.evren) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "İkimizin şarkısı" }));
+      li.append(form);
+      return li;
+    }));
+  }
+  const sarkiIsi = async (bekleme, tamam, is) => { const oldu = await yap("m-sarki-durum", bekleme, tamam, () => sarkiKaydet(is)); if (oldu) sarkilariCiz(); return oldu; };
+  function cikar({ veri, liste, dosyalar }, url) {
+    veri.sarkilar = veri.sarkilar.filter(x => x.url !== url);
+    const dosya = liste[url]?.[0];
+    delete liste[url];
+    if (dosya && !Object.values(liste).some(x => x[0] === dosya)) dosyalar["veri/" + dosya] = null;
+  }
+
+  // Kişilerin eklediklerini depoya taşır, sildiklerini depodan kaldırır. Firebase'deki kopyayı, site güncellenince kişinin kendi sayfası siler.
+  async function tasi() {
+    const yeni = ek.bekleyenler(sarkilar), silinen = sarkilar.filter(s => ek.silindi(s)).map(s => s.url);
+    if (!jeton || mesgul || !yeni.length && !silinen.length) return;
+    await yap("m-sarki-durum", "Kişilerin eklediği şarkılar kalıcı kaydediliyor. Sayfayı kapatma.", "Kişilerin eklediği şarkılar kalıcı kaydedildi.", async () => {
+      const K = await al(bayt(kasa.icerik));
+      for (const s of yeni) {
+        const veri = await ek.sesOku(s);
+        await coz(veri, K);   // Bozuk dosya depoya girmesin.
+        s.sha = (await yolla("/git/blobs", { content: b64(veri), encoding: "base64" })).sha;
+      }
+      await sarkiKaydet(x => {
+        for (const url of silinen) cikar(x, url);
+        for (const { ad, url, ekleyen, mod, sha } of yeni) {
+          if (x.veri.sarkilar.some(s => s.url === url)) continue;
+          const [no, uz] = url.split("/").pop().split(".");
+          x.veri.sarkilar.push({ ad, url, notlar: [], zambak: false, mod, ekleyen });
+          x.liste[url] = [no + ".bin", TUR[uz]];
+          x.dosyalar[`veri/${no}.bin`] = { sha };
+        }
+      });
+    });
+    sarkilariCiz();
+  }
+  async function sarkilariOku() {
+    try {
+      await ek.oku();
+      // Site 1-2 dakika geriden gelir, bağlıyken doğrudan depoya bakılır.
+      if (jeton) {
+        const K = await al(bayt(kasa.icerik)), oku = async yol => json(await coz(await (await api("/contents/" + yol + "?ref=main", { headers: { accept: "application/vnd.github.raw+json" } })).arrayBuffer(), K));
+        sarkilar = (await oku("veri/" + (await oku("veri/liste.bin"))["/veri/liste.json"][0])).sarkilar;
+      } else sarkilar = (await (await fetch("/veri/liste.json?ham")).json()).sarkilar;
+      sarkilariCiz();
+      await tasi();
+    } catch (h) { $("m-sarki-durum").textContent = "Şarkılar okunamadı. " + h.message; if (h.kod) $("m-bagla").hidden = false; }
+  }
+
+  // Yeni şarkılar: seçilince denenir, adları düzeltilebilir, sonra şifrelenip tek kayıtta eklenir.
+  const secim = secici({ dosya: $("m-dosya"), liste: $("m-secilen"), yolla: $("m-sarki-yolla"), durum: $("m-dosya-durum") });
+  $("m-sarki-ekle").onsubmit = async o => {
+    o.preventDefault();
+    if (!secim.secilen().length || mesgul) return;
+    const eklenen = secim.secilen().map(s => ({ ...s, ...s.alan.oku() })), durum = $("m-dosya-durum");
+    if (eklenen.some(s => s.bos)) { durum.textContent = "Şarkının adı boş kalamaz."; return; }
+    const adlar = [...sarkilar, ...ek.bekleyenler(sarkilar), ...eklenen].map(s => s.ad), ayni = adlar.find((a, i) => adlar.indexOf(a) !== i);
+    if (ayni) { durum.textContent = `"${ayni}" zaten var. Adını değiştir ya da çıkar.`; return; }
+    $("m-sarki-yolla").disabled = true;
+    if (await yap("m-dosya-durum", "Yükleniyor", eklenen.length > 1 ? "Şarkılar eklendi. 2-3 dakika içinde radyoya geçer." : "Şarkı eklendi. 2-3 dakika içinde radyoya geçer.", async () => {
+      const K = await al(bayt(kasa.icerik));
+      for (const [i, s] of eklenen.entries()) {
+        durum.textContent = `Yükleniyor: ${i + 1} / ${eklenen.length}. Sayfayı kapatma.`;
+        s.sha = (await yolla("/git/blobs", { content: b64(await gizleHam(await s.dosya.arrayBuffer(), K)), encoding: "base64" })).sha;
+      }
+      await sarkiKaydet(({ veri, liste, dosyalar }) => {
+        for (const s of eklenen) {
+          const no = rastgele(), url = `/veri/muzik/${no}.${s.uz}`;
+          veri.sarkilar.push({ ad: s.ad, url, notlar: s.notlar, zambak: s.zambak, evren: s.evren, mod: s.mod });
+          liste[url] = [no + ".bin", TUR[s.uz]];
+          dosyalar[`veri/${no}.bin`] = { sha: s.sha };
+        }
+      });
+    })) { secim.bosalt(); sarkilariCiz(); }
+    $("m-sarki-yolla").disabled = false;
+  };
+
+  // Mesaj dosyası: [başlık] altında satır satır mesajlar. Özel günlerin başlığı gün-aydır: [14-02].
+  const BOLUMLER = [["her zaman", "Her zaman"], ["ilk giriş", "İlk giriş, bir kez"], ["açılış", "Radyo açılınca"], ["sabah", "Sabah"], ["gündüz", "Gündüz"], ["akşam", "Akşam"], ["gece", "Gece"], ["nadir", "Nadir kalp"]];
+  const GUN = /^\d\d-\d\d$/, gunAdi = g => new Date(2024, g.slice(3) - 1, +g.slice(0, 2)).toLocaleDateString("tr", { day: "numeric", month: "long" });
+  let mesajlar = null;
+  function mesajOku(metin) {
+    const bas = [], b = new Map();
+    let ad = null;
+    for (const s of metin.replace(/^\uFEFF/, "").split(/\r?\n/).map(x => x.trim())) {
+      if (s.startsWith("[") && s.endsWith("]")) { ad = s.slice(1, -1).trim().toLocaleLowerCase("tr"); if (!b.has(ad)) b.set(ad, []); }
+      else if (ad === null && s.startsWith("#")) bas.push(s);
+      else if (s && !s.startsWith("#")) { ad ??= "her zaman"; if (!b.has(ad)) b.set(ad, []); b.get(ad).push(s); }
+    }
+    return { bas, b };
+  }
+  const mesajYaz = ({ bas, b }) => [bas.join("\n"), ...[...b].filter(x => x[1].length).map(([ad, l]) => `[${ad}]\n${l.join("\n")}`)].filter(Boolean).join("\n\n") + "\n";
+  function bolumleriCiz(secili = $("m-bolum").value || "her zaman") {
+    const gunler = [...mesajlar.b.keys()].filter(g => GUN.test(g)).sort((a, b) => a.slice(3) + a < b.slice(3) + b ? -1 : 1);
+    $("m-bolum").replaceChildren(...BOLUMLER.map(([no, ad]) => new Option(ad, no)), ...gunler.map(g => new Option("Özel gün: " + gunAdi(g), g)), new Option("Yeni özel gün ekle", "yeni"));
+    $("m-bolum").value = secili;
+    if (!$("m-bolum").value) $("m-bolum").value = "her zaman";
+    bolumAc();
+  }
+  function bolumAc() {
+    const b = $("m-bolum").value;
+    $("m-gun-alan").hidden = b !== "yeni";
+    $("m-mesaj-ad").textContent = b === "ilk giriş" ? "Sırayla söylenir. Her satır ayrı bir söz. {isim} yazan yere adı gelir." : "Her satır ayrı bir mesaj, biri rastgele çıkar. {isim} yazan yere adı gelir.";
+    $("m-mesajlar").value = (mesajlar.b.get(b) || []).join("\n");
+  }
+  $("m-bolum").onchange = bolumAc;
+  $("m-mesaj").onsubmit = async o => {
+    o.preventDefault();
+    if (!mesajlar) return;
+    let bolum = $("m-bolum").value;
+    const satirlar = $("m-mesajlar").value.split("\n").map(s => s.replace(/\s+/g, " ").replace(/^[\s#[]+/, "").trim().slice(0, 300)).filter(Boolean);
+    if (bolum === "yeni") {
+      const [, ay, gun] = $("m-gun").value.split("-");
+      if (!gun) { $("m-mesaj-durum").textContent = "Önce günü seç."; return; }
+      if (!satirlar.length) { $("m-mesaj-durum").textContent = "O gün için en az bir mesaj yaz."; return; }
+      bolum = `${gun}-${ay}`;
+      satirlar.unshift(...(mesajlar.b.get(bolum) || []));
+    }
+    if (bolum === "her zaman" && !satirlar.length) { $("m-mesaj-durum").textContent = "Bu bölümde en az bir mesaj kalsın."; return; }
+    if (await yap("m-mesaj-durum", "Kaydediliyor", "Kaydedildi. 2-3 dakika içinde radyoya geçer.", () => kaydet("Mesajlar güncellendi", async (yeni, oku) => {
+      const K = await al(bayt(yeni.icerik)), liste = await oku("veri/liste.bin", K), eski = "veri/" + liste["/veri/anonslar.txt"][0], ad = rastgele() + ".bin";
+      const m = mesajOku(new TextDecoder().decode(await coz(await (await api(`/contents/${eski}?ref=main`, { headers: { accept: "application/vnd.github.raw+json" } })).arrayBuffer(), K)));
+      m.b.set(bolum, satirlar);
+      liste["/veri/anonslar.txt"] = [ad, "text/plain"];
+      mesajlar = m;
+      return { [eski]: null, ["veri/" + ad]: await gizleHam(new TextEncoder().encode(mesajYaz(m)), K), "veri/liste.bin": await gizle(liste, K) };
+    }))) bolumleriCiz(bolum);
+  };
+  const mesajlariOku = async () => {
+    try { mesajlar = mesajOku(await (await fetch("/veri/anonslar.txt")).text()); bolumleriCiz(); }
+    catch { $("m-mesaj-durum").textContent = "Mesajlar okunamadı. Sayfayı yenile."; }
+  };
+  mesajlariOku();
+
+  // Yazıyı karşı tarafta Rude söyler.
+  $("m-yaz").onsubmit = async o => {
+    o.preventDefault();
+    const metin = $("m-metin").value.replace(/\s+/g, " ").trim(), l = kisiler().filter(p => !$("m-kime").value || p.id === $("m-kime").value), dugme = $("m-yaz").querySelector("button"), durum = $("m-yolla-durum");
+    if (!metin || dugme.disabled) return;
+    if (!l.length) { durum.textContent = "Önce bir kişi ekle."; return; }
+    dugme.disabled = true;
+    durum.textContent = "Yollanıyor";
+    try {
+      for (const p of l) await yaziYolla(p, metin);
+      $("m-metin").value = "";
+      durum.textContent = "Yollandı.";
+    } catch (h) { durum.textContent = h.message; }
+    dugme.disabled = false;
+  };
+
+  $("m-ekle").onsubmit = async o => {
+    o.preventDefault();
+    const ad = $("m-ad").value.trim(), sifre = $("m-sifre").value.trim();
+    if (!ad) return;
+    if (turet.temizle(sifre).length < 10) { $("m-ekle-durum").textContent = "Şifre en az 10 harf ya da rakam olsun."; return; }
+    if (await yap("m-ekle-durum", "Ekleniyor", `${ad} eklendi. Şifresi 1-2 dakika içinde açılır.`, async () => {
+      const { ham, id } = await turet(sifre), k = await al(ham), mesaj = b64(crypto.getRandomValues(new Uint8Array(32)));
+      await kaydet("Kişiler güncellendi", async yeni => {
+        if (yeni.profiller.some(p => p.id === id) || kasaYolu.includes(id)) throw new Error("Bu şifre kullanılıyor. Başka bir şifre yaz.");
+        yeni.profiller.push({ id, ad, sifre, mesaj });
+        return { [`veri/profil/${id}.dat`]: await gizle({ ad, icerik: yeni.icerik, mesaj }, k) };
+      });
+    })) { $("m-ad").value = ""; $("m-sifre").value = uret(); }
+  };
+
+  // Anahtar yalnızca bu tarayıcıda, master şifresiyle kilitli durur. Depoya hiç yazılmaz.
+  $("m-anahtar").onsubmit = async o => {
+    o.preventDefault();
+    const giris = o.target.querySelector("input"), eski = jeton;
+    jeton = giris.value.trim();
+    $("m-bagla-durum").textContent = "Deneniyor";
+    try {
+      await yolla("/git/blobs", { content: "", encoding: "utf-8" });   // Yazma iznini siteyi değiştirmeden sınar.
+      try { localStorage.setItem(SAKLA, b64(await gizle({ jeton }, kasaAnahtari))); } catch { /* Gizli pencerede her girişte sorulur. */ }
+      giris.value = "";
+      $("m-bagla-durum").textContent = "";
+      $("m-bagla").hidden = true;
+      $("m-ekle-durum").textContent = "Bağlandı. Artık şarkı ve kişi ekleyebilirsin.";
+    } catch (h) { jeton = eski; $("m-bagla-durum").textContent = h.message; }
+  };
+  $("m-cik").onclick = cik;
+  $("m-dinle").onclick = () => { document.body.classList.remove("master"); kutu.remove(); don(); };
+
+  $("m-sifre").value = uret();
+  ciz();
+  durumBak();
+  const bakis = setInterval(() => kutu.isConnected ? durumBak() : clearInterval(bakis), 5000);
+  (async () => {
+    try { jeton = json(await coz(bayt(localStorage.getItem(SAKLA)).buffer, kasaAnahtari)).jeton; } catch { /* Henüz bağlanmamış. */ }
+    $("m-bagla").hidden = !!jeton;
+    sarkilariOku();
+  })();
+};
