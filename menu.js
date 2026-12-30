@@ -223,9 +223,10 @@
     return true;
   };
   window.notluBasladi = () => { if (S) yeniler(calan).forEach(n => cekilen.add(n.no)); };
-  window.aniBak = () => {
+  // son: şarkı sıradakine geçiyor, kalan anlar da söylenir.
+  window.aniBak = (son = false) => {
     window.notKutusu();
-    const t = muzik.currentTime, z = Date.now(), { url, t: once } = sonBakis, gecen = (z - sonBakis.z) / 1000 + 2;
+    const t = son ? muzik.duration : muzik.currentTime, z = Date.now(), { url, t: once } = sonBakis, gecen = (z - sonBakis.z) / 1000 + 2;
     sonBakis = { url: calan.url, t, z };
     const kapali = document.hidden || document.body.classList.contains("master");
     if (!kapali && kacan.size) {
@@ -234,7 +235,7 @@
     }
     // Ekran kapalıyken bakışlar seyrekleşir, o yüzden aralık geçen gerçek süreyle ölçülür.
     const bas = url === calan.url ? once : t < Math.max(3, Math.min(gecen, 90)) ? -1 : t;
-    if (t <= bas || t - bas > gecen) return;
+    if (t <= bas || t - bas > gecen && !son) return;
     const gelen = window.notAnlari().filter(n => !n.benim && n.an > bas && n.an <= t).sort((a, b) => a.an - b.an);
     if (!kapali) gelen.forEach(n => anSoyle(n));
     else for (const n of gelen) if (yeniler(calan).some(y => y.no === n.no)) kacan.set(n.no, [n, calan.ad]);
@@ -271,7 +272,7 @@
     }
     isaret();
     window.notKutusu();
-    if (window.notluOne()) cekirdek?.hazirla(kuyruk[0].url);
+    if (window.notluOne()) siradakiniHazirla();
   };
   // Notlaşırken sık, yoksa seyrek bakılır. Ekran kapalıyken hiç bakılmaz.
   function bakisKur() {

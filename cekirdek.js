@@ -131,6 +131,7 @@ window.cekirdek = (() => {
       const is = indir(url);
       hazir = { url, is };
       is.catch(() => { if (hazir?.is === is) hazir = null; });
+      return is;
     },
 
     // Şarkıyı belleğe alır. Böylece ileri sarma telefonda da bilgisayarda da aynı çalışır.
@@ -138,7 +139,7 @@ window.cekirdek = (() => {
       const is = hazir?.url === url ? hazir.is : indir(url);
       hazir = null;
       const yeni = URL.createObjectURL(await is);
-      if (onceki) setTimeout(URL.revokeObjectURL, 5000, onceki);
+      if (onceki) setTimeout(URL.revokeObjectURL, 20000, onceki);
       return onceki = yeni;
     },
   };
