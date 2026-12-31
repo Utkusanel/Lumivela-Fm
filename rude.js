@@ -7,6 +7,9 @@ const RUDE_FRAG = `precision highp float;
 // B: uyku, C: konuşurken kıpırtı, I: yeni şarkıya kulak kabartma.
 // U: bas, M: orta, V: tiz, A: sinir. Y açık, O orta, P ikinci, Q koyu renk. D: dürtülen yer ve derinliği.
 uniform float T,E,K,G,Z,U,M,V,A,F,H,X,J,L,N,R,B,C,I,X2,EV;uniform vec2 S;uniform vec3 Y,O,P,Q,D,VR[4];
+// MR: kürenin yeri, boyu ve görünürlüğü. Rude ikiye ayrılınca her küre kendi yerinde çizilir.
+// MS: ikiye bölünürken kürenin hangi yanda kaldığı (yön) ve ne kadar ayrıldığı.
+uniform vec4 MR;uniform vec3 MS;
 float Kp;
 const vec3 W=vec3(1.,.95,.92);
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -88,13 +91,15 @@ vec3 m=l<.5?mix(vec3(.2,.0,.04),vec3(.95,.07,.16),l*2.):mix(vec3(.95,.07,.16),ve
 vec3 g=l<.5?mix(vec3(.3,.05,.28),vec3(1.,.38,.72),l*2.):mix(vec3(1.,.38,.72),vec3(.45,.96,1.),l*2.-1.);
 float dis=smoothstep(.4,.62,length(p)),ara=smoothstep(.0,.3,abs(yan));
 return vec4(mix(s.rgb,mix(m,g,smoothstep(-.2,.2,yan))*s.a,EV*mix(.22,.82,dis)*mix(.6,1.,ara)),s.a);}
-void main(){vec2 p=(gl_FragCoord.xy/S*2.-1.)*1.298;
+void main(){vec2 p=((gl_FragCoord.xy/S*2.-1.)*1.298-MR.xy)/MR.z;
+if(max(abs(p.x),abs(p.y))>1.3){gl_FragColor=vec4(0.);return;}
+float dk=dot(p*MR.z+MR.xy,MS.xy),en=.05+.4*smoothstep(.45,.9,length(p*MR.z+MR.xy)),yari=mix(smoothstep(-en,en,dk+.045*sin(dot(p*MR.z+MR.xy,vec2(-MS.y,MS.x))*6.)),1.,MS.z);
 // Uyurken küçülür, uzun uzun nefes alır.
 p*=1.+B*(.15-.035*X2);
 float kenar=smoothstep(1.29,1.02,max(abs(p.x),abs(p.y)));
 float serit=floor(p.y*3.2+h2(vec2(Z,4.))*3.+.5*sin(p.y*7.+Z)),n=h2(vec2(serit,Z));
 Kp=J<0.?K:step(h2(vec2(serit,11.))+.001,J);
-if(G<.01){vec4 s=sahne(p*(1.+.25*R));if(EV>.001)s=evren(s,p);gl_FragColor=s*kenar*(1.-smoothstep(.1,.5,R));return;}
+if(G<.01){vec4 s=sahne(p*(1.+.25*R));if(EV>.001)s=evren(s,p);gl_FragColor=s*kenar*MR.w*yari*(1.-smoothstep(.1,.5,R));return;}
 float kay=(n-.5)*.5*G*step(.5,h2(vec2(serit,Z+2.)));
 float ac=(.07+.13*G)*(.6+.8*h2(vec2(Z,8.)))*min(G*4.,1.);
 vec4 c=sahne(p+vec2(kay*.3,0.));
@@ -349,7 +354,7 @@ function rudeKur(tuval) {
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  yer = Object.fromEntries([..."TEKGZUMVAFHXJBCILNRSYOPQD", "X2", "EV", "VR"].map(n => [n, gl.getUniformLocation(pr, n)]));
+  yer = Object.fromEntries([..."TEKGZUMVAFHXJBCILNRSYOPQD", "X2", "EV", "VR", "MR", "MS"].map(n => [n, gl.getUniformLocation(pr, n)]));
   }
   if (gl) hazirla();
   // Zambak ancak gerektiğinde örülür, sonra ekran kartında hazır bekler.
@@ -522,7 +527,25 @@ function rudeKur(tuval) {
   // mod seçilmişse renk onundur: mutluluk sarı-turuncu-pembe, huzur yeşil-turkuaz, hüzün mavi-mor, sinir kırmızı.
   const MODLAR = { mutluluk: [[2, 1, 7], .7, .5], huzur: [[3, 4], .4, -.4], huzun: [[5, 6], -.6, -.4], sinir: [[0], -.5, .8] };
   const sarkilar = new Map();
-  let evrenHedef = 0;
+  let evrenHedef = 0, yerOku = () => null;
+  // İkimizin şarkısı: Rude ikiye ayrılır. Solda Miles'ın siyah-kırmızı, sağda Gwen'in pembe-camgöbeği küresi.
+  // Şarkı boyunca yaklaşıp birbirlerine uzanırlar ama değemezler, son yirmi saniyede kavuşup tek Rude olurlar.
+  const MILES = { Y: [1, .42, .36], O: [.86, .05, .12], P: [.5, .01, .1], Q: [.07, 0, .025] }, GWEN = { Y: [1, .74, .9], O: [1, .3, .66], P: [.3, .88, 1], Q: [.5, .07, .4] };
+  const iki = { a: 0, x: .5, uzan: 0, aci: 0, birlik: 0 };
+  function ikiAdim(dt) {
+    const y = evrenHedef && kalpAni < 0 ? yerOku() : null, h = { a: 0, x: .5, uzan: 0, aci: 0, birlik: y ? iki.birlik : 0 };
+    if (y && y[1] > 60) {
+      const [t, sure] = y, son = sure - 20;
+      h.birlik = ara(0, 1, (t - son) / 5);
+      h.a = ara(0, 1, (t - 8) / 4) * (1 - h.birlik);
+      const yakin = sakin ? .5 : (.5 - .5 * Math.cos(Math.max(0, t - 12) / 11 * Math.PI)) ** 1.5 * (.8 + .2 * t / sure);
+      h.x = .52 - .125 * yakin;
+      h.uzan = yakin ** 3;
+      h.aci = sakin ? 0 : .2 * Math.sin(t * .14);
+    }
+    const k = kalpAni >= 0 ? 1 : 1 - Math.exp(-dt / .5);
+    for (const n in iki) iki[n] += (h[n] - iki[n]) * k;
+  }
   function sarkiSec(ad, ort, mod = "") {
     const m = MODLAR[mod];
     ad += mod;
@@ -548,7 +571,7 @@ function rudeKur(tuval) {
     const uyku = uyuyor && d.A < .05 && kalpAni < 0 && s - sozBas > (konusma.at(-1)?.[1] || 0) ? 1 : 0;
     d.B += (uyku - d.B) * (1 - Math.exp(-dt / (uyku ? 1.6 : .45)));
     if (!sakin) nefes += dt * 1.05;
-    d.EV += (evrenHedef - d.EV) * (1 - Math.exp(-dt / 1.8));
+    d.EV += (evrenHedef * (1 - iki.birlik) - d.EV) * (1 - Math.exp(-dt / 1.8));
     d.X2 = .5 + .5 * Math.sin(nefes);
     if (sakin) return;
     const x = (s - merakAni) / 1000;
@@ -665,8 +688,31 @@ function rudeKur(tuval) {
     gl.uniform3fv(yer.VR, dalgalar);
     gl.uniform3f(yer.D, cokme.x, cokme.y, cokme.z);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    if (d.R < .5) gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform4f(yer.MR, 0, 0, 1, 1);
+    gl.uniform3f(yer.MS, 0, 0, 1);
+    if (iki.a > .01 && d.R < .5) ikisiniCiz();
+    else if (d.R < .5) gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (d.R > 0 && zambak) zambakCiz();
+  }
+  function ikisiniCiz() {
+    // Ayrılırken iki sabun baloncuğu gibidirler: tek küre önce iki renge boyanır, ortasından bölünür, sonra uzaklaşır.
+    const gor = ara(0, 1, iki.a / .16), ac = ara(0, 1, (iki.a - .16) / .84), boy = 1 - .4 * ac, c = Math.cos(iki.aci), e = Math.sin(iki.aci), u = iki.x * ac;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (gor < 1) { gl.uniform4f(yer.MR, 0, 0, 1, 1 - gor); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.uniform1f(yer.EV, 0);
+    // Işıkları kesiştiği yerde birbirine eklenir.
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
+    for (const [r, yon] of [[MILES, -1], [GWEN, 1]]) {
+      for (const n in r) gl.uniform3fv(yer[n], r[n]);
+      // Ayrıldıkça içlerindeki ışık başka akar. Yaklaşınca birbirlerine doğru uzanırlar.
+      gl.uniform1f(yer.T, d.T + (yon > 0 ? 9 * ac : 0));
+      gl.uniform3f(yer.D, -yon * .5 * c, -yon * .5 * e, -.13 * iki.uzan * ac);
+      gl.uniform4f(yer.MR, yon * u * c, yon * u * e, boy, gor);
+      gl.uniform3f(yer.MS, yon * c, yon * e, ara(0, 1, (ac - .75) / .2));
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    gl.disable(gl.BLEND);
   }
   function kare(s) {
     // Saniyede 30 kare, uyurken 20: göz farkı görmez, telefon ısınmaz.
@@ -683,6 +729,7 @@ function rudeKur(tuval) {
     hisset(s, dt);
     haller(s, dt);
     bicimDene(s, dt);
+    ikiAdim(dt);
     zaman += dt * (sakin ? 0 : d.K ? 1 + d.E : .45 * (ruh.sarki?.hiz || 1) + .5 * itis + .4 * d.U + .25 * d.M + .2 * d.V + .25 * ruh.enerji * ruh.guc + .9 * d.A) * (1 - .55 * d.B) * (1 - .5 * Math.max(0, d.I));
     if (kalpAni >= 0) {
       const x = (s - kalpAni) / 1000;
@@ -724,8 +771,8 @@ function rudeKur(tuval) {
     uyu(evet) { uyuyor = evet; },
     // acik: true ise zambağa döner ve öyle kalır, false ise küreye toplanır. Araya kalp girerse sonra yine açar.
     zambak(acik) { zambakAcik = acik; if (acik) orulsun = true; },
-    // İkimizin şarkısı çalarken ışığı iki evrene ayrılır.
-    evren(acik) { evrenHedef = acik ? 1 : 0; },
+    // İkimizin şarkısı çalarken iki evrene ayrılır. oku(): şarkının [yeri, süresi], saniye.
+    evren(acik, oku) { evrenHedef = acik ? 1 : 0; if (oku) yerOku = oku; },
     // Birazdan açacaksa iplikleri önceden örmeye başlar.
     zambakOr() { orulsun = true; },
     kalp() { hedef = 1; kalpAni = performance.now(); },

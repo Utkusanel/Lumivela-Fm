@@ -82,7 +82,7 @@ window.panel = (() => {
     const satirla = m => m.split("\n").map(n => n.replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean);
     const zambak = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!zambakli }), kutucuk = etiket("Bu şarkı boyunca Rude zambak olsun", zambak);
     kutucuk.className = "secim";
-    const evren = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!evrenli }), evrenKutusu = etiket("İkimizin şarkısı: ışığı Miles ve Gwen'in renklerine ayrılsın", evren);
+    const evren = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!evrenli }), evrenKutusu = etiket("İkimizin şarkısı: Rude Miles ve Gwen'e ayrılsın, sonunda kavuşsun", evren);
     evrenKutusu.className = "secim";
     const duygu = document.createElement("select"), oneri = Object.assign(document.createElement("small"), { hidden: true });
     duygu.append(...DUYGULAR.map(([no, yazi]) => new Option(yazi, no)));

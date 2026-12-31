@@ -365,6 +365,8 @@ async function analizEt() {
     if (!iptal()) rude.sarki(calan.url, null, calan.mod);
   }
 }
+// İkimizin şarkısında küreler çalan yere göre ayrılır ve kavuşur. Şarkı değişirken Rude tektir.
+rude.evren(false, () => muzik.loop || degisiyor || !(muzik.duration > 0) ? null : [muzik.currentTime, sesSonu()]);
 let vurusKare = 0;
 rude.dinle(() => {
   if (muzik.paused || !muzik.currentTime) return null;
