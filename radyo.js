@@ -241,15 +241,16 @@ const anonsIste = async acilis => {
     geceSoz = "dendi";
     try { return await cekirdek.iyiGeceler(); } catch { return null; }
   }
-  if (!acilis && sarkiNotu && !window.site?.bekleyen()) {
-    const metin = sarkiNotu;
-    sarkiNotu = null;
-    return { metin, url: null, nadir: false };
-  }
+  // Tam anı gelen not, şarkının kendi notundan önce söylenir.
   if (!acilis && anlar.length && !window.site?.bekleyen()) {
     const { metin, bitti } = anlar.shift();
     bitti();
     return { metin, url: null, nadir: false, an: true };
+  }
+  if (!acilis && sarkiNotu && !window.site?.bekleyen()) {
+    const metin = sarkiNotu;
+    sarkiNotu = null;
+    return { metin, url: null, nadir: false };
   }
   try {
     if (cekirdek) return await cekirdek.anons(acilis, KALP_DENEME, dinlenen / 3600, calan);
@@ -276,9 +277,8 @@ function sureSay() {
 
 const bekle = ms => new Promise(r => { kapat = r; setTimeout(r, ms); });
 
-// Rude'un yazısı: her harfin yerinden karakterler yana doğru akar, asıl harf sırayla gelip durur. Son harfin oturma süresini ve sözcüklerin anlarını verir.
+// Rude'un yazısı: harfler Rude'dan süzülüp sırayla yerine oturur. Son harfin oturma süresini ve sözcüklerin anlarını verir.
 const SAKIN = matchMedia("(prefers-reduced-motion:reduce)").matches;
-const DONEN = "ABCDEFGHJKLMNPRSTUVYZ0123456789#/+=<>";
 function yaz(metin, nadir) {
   const y = $("yazi"), harfler = [];
   $("okuyucu").textContent = metin;
@@ -301,20 +301,14 @@ function yaz(metin, nadir) {
   const sigmaz = () => harfler.length && harfler.at(-1).offsetTop + harfler.at(-1).offsetHeight > y.clientHeight + 1 || y.scrollWidth > y.clientWidth + 1;
   do y.style.fontSize = punto + "px"; while (sigmaz() && --punto > 12);
   if (SAKIN) return { sure: 0, sozler: [] };
-  const ara = Math.min(42, 4200 / harfler.length);
-  const enler = harfler.map(s => s.getBoundingClientRect().width);
+  const ara = Math.min(38, 3800 / harfler.length);
+  // Yolun yalnızca son bölümü görünür: harf Rude'a doğru biraz içeride ve yukarıda belirir. Alt satırlar üsttekinin içinden geçmesin diye alçaktan gelir.
+  const r = $("rude").getBoundingClientRect(), hx = r.left + r.width / 2;
+  const yerler = harfler.map(s => s.getBoundingClientRect());
   harfler.forEach((s, i) => {
-    const adet = 6 + Math.floor(Math.random() * 5), serit = document.createElement("span");
-    serit.className = "serit";
-    for (let n = 0; n <= adet; n++) {
-      const g = document.createElement("i");
-      // Asıl harften önceki göz boş, yanında iz kalmasın.
-      g.textContent = n === adet ? s.textContent : n === adet - 1 ? "" : DONEN[Math.floor(Math.random() * DONEN.length)];
-      serit.append(g);
-    }
-    serit.style.cssText = `--adet:${adet};--sure:${adet * 95}ms;--bekle:${Math.round(i * ara)}ms`;
-    s.style.width = enler[i] + "px";
-    s.replaceChildren(serit);
+    const k = yerler[i];
+    s.style.cssText = `--x:${((hx - k.left - k.width / 2) * .22).toFixed(1)}px;--y:${(k.top - yerler[0].top > 4 ? -.3 * punto : -1.3 * punto).toFixed(1)}px;--bekle:${Math.round(i * ara)}ms`;
+    s.classList.add("gelen");
   });
   // Her sözcüğün harfleri akarken Rude da kıpırdar, sözcük aralarında durulur.
   let n = 0;

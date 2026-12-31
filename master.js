@@ -69,8 +69,30 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
       try { await yolla("/git/refs/heads/main", { sha }, "PATCH"); }
       catch (h) { if ((h.kod === 422 || h.kod === 409) && deneme < 3) continue; throw h; }
       kasa = yeni;
+      yayiniIzle(dosyalar[kasaYolu]);
       await degisti(yeni);
       return;
+    }
+  }
+
+  // Kayıt depoya hemen girer, siteye GitHub'ın yayınıyla geçer. Her kayıtta yeniden şifrelenen master kaydı sitede görününce yayın çıkmıştır.
+  let izNo = 0;
+  async function yayiniIzle(beklenen) {
+    const no = ++izNo, bas = Date.now(), yaz = (m, sinif) => { const e = document.getElementById("m-yayin"); if (e) { e.hidden = !m; e.className = sinif; e.textContent = m; } };
+    const ayni = b => b.length === beklenen.length && b.every((x, i) => x === beklenen[i]);
+    while (no === izNo) {
+      if (Date.now() - bas > 3600000) return yaz("Kaydın depoda ama site bir saattir güncellenmedi. GitHub'da bir aksama olabilir.", "gec");
+      yaz(Date.now() - bas > 300000 ? "GitHub yayını geciktiriyor. Kaydın güvende. Beklerken yeni kayıt yaparsan yayın baştan başlar." : "Yayına çıkıyor. Bitmeden yeni kayıt yaparsan yayın baştan başlar.", "bekle");
+      await new Promise(r => setTimeout(r, Date.now() - bas > 300000 ? 30000 : 8000));
+      if (no !== izNo) return;
+      try {
+        const c = await fetch(`${kasaYolu}?${Date.now()}`, { cache: "no-store" });
+        if (c.ok && ayni(new Uint8Array(await c.arrayBuffer())) && no === izNo) {
+          yaz("Yayında. Son kaydın sitede.", "oldu");
+          setTimeout(() => { if (no === izNo) yaz("", ""); }, 12000);
+          return;
+        }
+      } catch { /* Bağlantı gelince yeniden bakılır. */ }
     }
   }
 
@@ -93,6 +115,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
   kutu.id = "master";
   kutu.innerHTML = `
   <div class="ust"><h1>Yönet</h1><div class="dugmeler"><button id="m-dinle">Radyoya dön</button><button id="m-cik">Çıkış</button></div></div>
+  <p id="m-yayin" role="status" hidden></p>
   <section id="m-bagla" hidden><h2>GitHub'a bağla</h2>
     <p>Şarkı ve kişi eklemek ya da silmek için bir kez GitHub anahtarı gerekir.</p>
     <ol><li><a href="https://github.com/settings/personal-access-tokens/new?name=Lumivela+FM&target_name=${location.hostname.split(".")[0]}&expires_in=365&contents=write" target="_blank" rel="noreferrer">GitHub'da anahtar sayfasını aç</a>. Ad, süre ve izin dolu gelir.</li>
@@ -224,7 +247,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
         o.preventDefault();
         const y = a.oku();
         if (y.bos) { $("m-sarki-durum").textContent = "Şarkının adı boş kalamaz."; return; }
-        sarkiIsi("Kaydediliyor", "Kaydedildi. 2-3 dakika içinde radyoya geçer.", ({ veri, kasa: k }) => {
+        sarkiIsi("Kaydediliyor", "Kaydedildi. Yayına çıkınca radyoya geçer.", ({ veri, kasa: k }) => {
           const h = veri.sarkilar.find(x => x.url === s.url);
           if (!h) throw new Error("Bu şarkı silinmiş. Sayfayı yenile.");
           h.ad = y.ad; h.notlar = y.notlar; h.zambak = y.zambak; h.mod = y.mod; h.evren = y.evren;
@@ -310,7 +333,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
     const adlar = [...sarkilar, ...ek.bekleyenler(sarkilar), ...eklenen].map(s => s.ad), ayni = adlar.find((a, i) => adlar.indexOf(a) !== i);
     if (ayni) { durum.textContent = `"${ayni}" zaten var. Adını değiştir ya da çıkar.`; return; }
     $("m-sarki-yolla").disabled = true;
-    if (await yap("m-dosya-durum", "Yükleniyor", eklenen.length > 1 ? "Şarkılar eklendi. 2-3 dakika içinde radyoya geçer." : "Şarkı eklendi. 2-3 dakika içinde radyoya geçer.", async () => {
+    if (await yap("m-dosya-durum", "Yükleniyor", eklenen.length > 1 ? "Şarkılar eklendi. Yayına çıkınca radyoya geçer." : "Şarkı eklendi. Yayına çıkınca radyoya geçer.", async () => {
       const K = await al(bayt(kasa.icerik));
       for (const [i, s] of eklenen.entries()) {
         durum.textContent = `Yükleniyor: ${i + 1} / ${eklenen.length}. Sayfayı kapatma.`;
@@ -375,7 +398,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
       satirlar.unshift(...(seciliMesajlar().get(bolum) || []));
     }
     if (!p && bolum === "her zaman" && !satirlar.length) { $("m-mesaj-durum").textContent = "Bu bölümde en az bir mesaj kalsın."; return; }
-    if (await yap("m-mesaj-durum", "Kaydediliyor", "Kaydedildi. 2-3 dakika içinde radyoya geçer.", () => kaydet("Mesajlar güncellendi", async (yeni, oku) => {
+    if (await yap("m-mesaj-durum", "Kaydediliyor", "Kaydedildi. Yayına çıkınca radyoya geçer.", () => kaydet("Mesajlar güncellendi", async (yeni, oku) => {
       if (p) {
         const o = ozelBul(yeni, p.id);
         if (satirlar.length) o.anons[bolum] = satirlar; else delete o.anons[bolum];

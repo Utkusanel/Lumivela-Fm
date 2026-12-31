@@ -1,7 +1,7 @@
 // Sağ üstteki saydam menü: şarkılar ve notlaşma, uyku modu, çıkış.
 // Notlar şarkıya yazılır. Karşı tarafın notunu Rude da o şarkı başlayınca söyler.
 (() => {
-  const S = window.site?.sohbet, kutu = $("menu"), GORULDU = "lumivela-gorulen-notlar", DUYULDU = "lumivela-duyulan-notlar";
+  const S = window.site?.sohbet, kutu = $("menu"), GORULDU = "lumivela-gorulen-notlar", DUYULDU = "lumivela-duyulan-notlar", OGRENDI = "lumivela-not-ogrendi";
   let acikSarki = null, taslak = {}, kime = "", bakis = 0;
   let gorulen = {}, duyulan = new Set();
   try { duyulan = new Set(JSON.parse(localStorage.getItem(DUYULDU))); } catch { /* yok */ }
@@ -34,8 +34,13 @@
     $("radyo").style.setProperty("--parla", (1 - .8 ** n).toFixed(3));
   }
 
+  // Çalan şarkı en üstte, altında yeni notu olanlar durur. Ötekiler ada göre sıralanır.
+  function sirala() {
+    const yer = s => s.url === calan?.url && basladi ? 0 : yeniler(s).length ? 1 : 2;
+    return yayin.sarkilar.map(s => [yer(s), s]).sort((a, b) => a[0] - b[0] || a[1].ad.localeCompare(b[1].ad, "tr", { sensitivity: "base" })).map(x => x[1]);
+  }
   function liste() {
-    const l = oge("ul", { id: "menu-sarkilar" }, ...yayin.sarkilar.map(s => {
+    const l = oge("ul", { id: "menu-sarkilar" }, ...sirala().map(s => {
       const n = notlar(s).length, y = yeniler(s).length;
       const d = oge("button", { type: "button", onclick: () => ac(s) },
         oge("span", { className: "ad" }, oge("b", {}, s.ad), oge("small", {}, s === calan && basladi ? "Çalıyor" + (s.sanatci ? ", " + s.sanatci : "") : s.sanatci)),
@@ -136,6 +141,10 @@
       an.prepend(sec);
     }
     fMetin.value = $("fisilti-durum").textContent = "";
+    // İlk notunu bırakana kadar Rude ne olacağını söyler.
+    let ogrendi = false;
+    try { ogrendi = !!localStorage.getItem(OGRENDI); } catch { /* yok */ }
+    fMetin.placeholder = ogrendi ? "" : "Yaz, tam bu anda söyleyeyim.";
     fisilti.hidden = false;
     document.body.classList.add("fisilti");
     // Rude o sırada konuşuyorsa susar, yer yazana kalır.
@@ -186,6 +195,7 @@
     yolla.disabled = fMetin.readOnly = true;
     try {
       await S.yolla(yer.url, metin, kime, yer.an);
+      try { localStorage.setItem(OGRENDI, 1); } catch { /* yok */ }
       fMetin.blur();
       await icineCek(metin);
       fKapat();

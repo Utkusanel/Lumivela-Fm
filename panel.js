@@ -4,6 +4,10 @@ window.panel = (() => {
   body.master>:not(#master){display:none}
   body.master{justify-content:flex-start}
   #master{width:min(40rem,100%);margin:0 auto;display:grid;gap:2.25rem;padding-bottom:3rem}
+  #m-yayin{position:sticky;top:.5rem;z-index:2;padding:.7rem .85rem;border-radius:8px;background:#2b2e33;color:var(--parlak)}
+  #m-yayin[hidden]{display:none}
+  #m-yayin.oldu{background:#1f3b2b}
+  #m-yayin.gec{background:#4a2b2b}
   #master h1{font-size:1.5rem;color:var(--parlak)}
   #master h2{font-size:1.125rem;color:var(--parlak);margin-bottom:.75rem}
   #master .ust{display:flex;justify-content:space-between;align-items:center;gap:1rem}
