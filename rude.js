@@ -334,12 +334,175 @@ function* zambakOr(soz) {
   return son;
 }
 
+// Takanaka: sörf tahtası gitar, gökkuşağı ve deniz. Zambak gibi hepsi sözlerden örülür.
+// e.x: gecikme + 2 * parça. Parça 0: gitar, 1: teller, 2: gökkuşağı, 3: deniz. b: parçanın kendi ölçüleri.
+// Gitar kendi ekseninde kayıtlıdır (y: boyu, x: eni). Dalgada salınır, teller müzikle titreşir, deniz akar.
+const TAKA_HAREKET = `uniform float M;
+float dalga(float x,float s){return (.5*sin(x*3.4+s*5.+T*1.5)+.3*sin(x*6.1-s*7.+T*1.1)+.2*sin(x*2.1+s*11.-T*.8))*(.35+.65*s);}
+vec3 oynat(vec3 a,vec3 b,float n){
+if(n>2.5){float h=dalga(a.x,b.x);return a+vec3(.03*cos(a.x*3.4+b.x*5.+T*1.5),.15*h,.05*h);}
+if(n>1.5)return a+vec3(normalize(a.xy-vec2(0.,-.58))*.012*sin(T*.8-b.x*9.),0.);
+if(n>.5)a.x+=sin(b.x*3.1416)*(.0035+.011*M)*sin(T*34.+b.y*2.3);
+float w=.32*sin(T*.45),c=cos(w),s=sin(w);a=vec3(a.x*c+a.z*s,a.y,a.z*c-a.x*s);
+w=.07*sin(T*.37+1.);c=cos(w);s=sin(w);a=vec3(a.x,a.y*c-a.z*s,a.z*c+a.y*s);
+w=-.6+.055*sin(T*.62);c=cos(w);s=sin(w);
+return vec3(a.x*c-a.y*s,a.x*s+a.y*c,a.z)+vec3(.03,.07+.035*sin(T*.9),-.06);}`;
+const TAKA_ORTU = `attribute vec3 a,b;attribute vec3 e;uniform float R,T;varying float g;
+HAREKET
+void main(){float n=floor(e.x*.5),gc=e.x-n*2.;g=clamp(R*1.45-gc*.45,0.,1.);g=g*g*(3.-2.*g);vec3 q=oynat(a,b,n);
+float p=1./(1.-q.z*.16);gl_Position=vec4(q.xy*p/1.6,-q.z*.4,1.);}`;
+const TAKA_YAZI = `attribute vec3 a,b,c;attribute vec3 e;attribute vec4 l;uniform float R,T,U;uniform vec3 Y,O,P;varying vec4 v;varying vec2 w;
+HAREKET
+void main(){float n=floor(e.x*.5),gc=e.x-n*2.,g=clamp(R*1.45-gc*.45,0.,1.);g=g*g*(3.-2.*g);vec3 q=oynat(a,b,n),k=c;
+// Tek tek parlayan sözler, tahtada gezen cila, gökkuşağında akan ışık, dalga tepesinde köpük.
+float isik=.6*pow(max(0.,sin(T*.9+e.y*91.)),30.);
+if(n>2.5){float h=dalga(a.x,b.x);k=mix(c*(.62+.5*smoothstep(-.6,.6,h)),vec3(.86,.98,1.),smoothstep(.22,.62,h)*(.25+.65*fract(e.y*7.7)));}
+else if(n>1.5)isik+=.55*pow(.5+.5*sin(b.x*9.-T*1.3),6.);
+else if(n>.5)isik+=.5*M;
+else isik+=.75*pow(.5+.5*sin(a.y*2.3+a.x*1.6-T*1.1),14.);
+float u=e.y*6.2832,z=fract(e.y*57.31)*2.-1.,m=sqrt(1.-z*z);vec3 kure=vec3(m*cos(u+T*.3),z,m*sin(u+T*.3))*(.5+.02*U)+vec3(l.xy,0.);
+q=mix(kure,q,smoothstep(0.,.8,g));float p=1./(1.-q.z*.16);gl_Position=vec4(q.xy*p/1.6,-q.z*.4,1.);
+vec3 r=mix(mix(O,P,fract(e.y*13.7)),Y,.5+.5*z);
+r*=.5+.55*smoothstep(-.6,.6,dot(kure,vec3(-.62,.78,.5)));v=vec4(mix(r,k,smoothstep(.25,.85,g))*(1.+isik*g),e.z*smoothstep(0.,.1,R-.02-.3*fract(e.y*31.7))*mix(.2+.6*smoothstep(-.1,.45,kure.z),1.,g));w=l.zw;}`;
+function* takaOr(soz) {
+  let tohum = 11, parca = 0, torba = [];
+  const rs = () => (tohum = tohum * 16807 % 2147483647) / 2147483647, ar = (a, b) => a + (b - a) * rs();
+  const kar = (a, b, k) => { k = Math.min(1, Math.max(0, k)); return a.map((x, i) => x + (b[i] - x) * k); };
+  const yum = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const ucgen = [], yazi = [], C = Math.cos(-.6), S = Math.sin(-.6);
+  const ekranda = p => parca < 2 ? [p[0] * C - p[1] * S, p[0] * S + p[1] * C] : p;
+  const ort = (gec, ...k) => k.forEach(([a, b]) => ucgen.push(...a, ...b, gec + parca * 2, 0, 0));
+  function cek(enUzun) {
+    if (torba.length < soz.length / 2) torba.push(...soz.map((_, i) => [rs(), i]).sort((a, b) => a[0] - b[0]).map(a => a[1]));
+    const i = torba.findIndex(k => soz[k][4] <= enUzun);
+    return i < 0 ? soz.reduce((e, s, k) => s[4] < soz[e][4] ? k : e, 0) : torba.splice(i, 1)[0];
+  }
+  // f(x, y): söz boyunca x (0-1), enine y kadar ötedeki [yer, ölçü, renk]. Söz ekranda hep soldan sağa okunur.
+  function ser(f, k, h, gc, al = 1, n = 1) {
+    const [u0, u1, v0, v1, oran] = soz[k], w = oran * h, r = rs(), o = ekranda(f(.5, 0)[0]), ox = ekranda(f(.6, 0)[0]), oy = ekranda(f(.5, h / 4)[0]);
+    const X = ox[0] - o[0], Y = ox[1] - o[1], sx = X < 0 ? -1 : 1, sy = sx * (X * (oy[1] - o[1]) - Y * (oy[0] - o[0]) < 0 ? -1 : 1), kose = [];
+    for (let i = 0; i <= n; i++) for (let j = 0; j < 2; j++) {
+      const x = i / n, [p, q, c] = f(sx > 0 ? x : 1 - x, (j - .5) * h * sy);
+      kose.push([...p, ...q, ...c, gc + parca * 2, r, al, (x - .5) * w, (j - .5) * h, u0 + (u1 - u0) * x, v1 + (v0 - v1) * j]);
+    }
+    for (let i = 0; i < n; i++) for (const m of [0, 2, 1, 2, 3, 1]) yazi.push(...kose[i * 2 + m]);
+  }
+  // Bir çizgi boyunca art arda sözler.
+  function cizgi(yol, uz, h, renk, z, gc = .5, al = 1) {
+    for (let t = 0; t < 1;) {
+      const k = cek(Math.max(3.2, (1 - t) * uz / h)), w = soz[k][4] * h / uz, t0 = Math.min(t, Math.max(0, 1 - w));
+      ser((x, y) => {
+        const q = Math.min(1, t0 + w * x), [px, py] = yol(q), [ax, ay] = yol(Math.max(0, q - .004)), [bx, by] = yol(Math.min(1, q + .004)), u = Math.hypot(bx - ax, by - ay) || 1;
+        return [[px - (by - ay) / u * y, py + (bx - ax) / u * y, z(px, py)], [q, 0, 0], renk.map(c => c * (.92 + .16 * ((t * 7) % 1)))];
+      }, k, h, gc, al, 2);
+      t += w * .97;
+    }
+  }
+
+  // Tahta: burnu yukarıda, kuyruğu denizde.
+  const BOY = 1.3, en = t => .4 * Math.pow(Math.max(0, 1 - Math.abs(t) ** (t > 0 ? 2.3 : 3.2)), t > 0 ? .6 : .55);
+  const kub = (x, y) => { const s = x / Math.max(.02, en(y / BOY)); return .1 * Math.sqrt(Math.max(0, 1 - s * s * .96)); };
+  const KIRMIZI = [.9, .035, .04], ALEV = [1, .3, .12], BORDO = [.36, 0, .03], KREM = [1, .9, .72], ALTIN = [1, .72, .25], AKCA = [.93, .62, .3], METAL = [.86, .9, .96], GECE = [.1, .05, .07];
+  // Gövde: iki boynuzlu gitar, tahtanın alt yarısına oyulmuş durur.
+  const YARIM = [[.055, -.3], [.09, -.27], [.125, -.16], [.185, -.1], [.235, -.17], [.235, -.29], [.205, -.42], [.225, -.55], [.285, -.68], [.285, -.8], [.2, -.92], [.08, -.965]];
+  const CEVRE = [...YARIM, ...YARIM.map(([x, y]) => [-x, y + (y > -.35 ? .035 : 0)]).reverse()];
+  const govde = t => {
+    const n = CEVRE.length, x = (t % 1) * n, i = Math.floor(x), f = x - i, [a, b, c, e] = [-1, 0, 1, 2].map(k => CEVRE[(i + k + n) % n]);
+    return [0, 1].map(k => .5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - e[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + e[k]) * f ** 3));
+  };
+  const G = Array.from({ length: 72 }, (_, i) => govde(i / 72));
+  const icinde = (x, y) => { let k = false; for (let i = 0, j = 71; i < 72; j = i++) if (G[i][1] > y !== G[j][1] > y && x < (G[j][0] - G[i][0]) * (y - G[i][1]) / (G[j][1] - G[i][1]) + G[i][0]) k = !k; return k; };
+  for (let i = 0; i < 40; i++) for (let j = 0; j < 8; j++) {
+    const k = (i, j) => { const y = (i / 20 - 1) * BOY, x = (j / 4 - 1) * en(y / BOY) * .97; return [[x, y, kub(x, y) - .03], [0, 0, 0]]; };
+    ort(.25, k(i, j), k(i, j + 1), k(i + 1, j), k(i, j + 1), k(i + 1, j + 1), k(i + 1, j));
+  }
+  for (let i = 0; i < 5400; i++) {
+    if (i % 60 === 0) yield;
+    const ust = i / 5400, y = ar(-.985, .97) * BOY, g = en(y / BOY), x = ar(-.97, .97) * g;
+    if (rs() > g / .43 + .06) continue;
+    const h = ar(.0135, .0185), k = cek(9), w = soz[k][4] * h, s = x / g, ic = icinde(x, y), r = rs();
+    if (Math.abs(y) + w / 2 > BOY * .985) continue;
+    let c = kar(KIRMIZI, ALEV, .75 * yum(.1, -.85, s) * yum(-1.2, .6, y) + .2 * r);
+    c = kar(c, BORDO, .62 * yum(.35, 1, s) + .12 * r);
+    if (ic) c = kar(kar(ALTIN, [.95, .3, .05], yum(.05, .22, Math.abs(x)) * .9 + .15 * r), BORDO, .55 * yum(.17, .3, Math.hypot(x, (y + .58) * .62)));
+    c = c.map(q => q * (.72 + .5 * ust) * ar(.85, 1.15));
+    ser((X, Y) => { const yy = y + (X - .5) * w, xx = Math.max(-1, Math.min(1, s)) * en(yy / BOY) * .985 + Y; return [[xx, yy, kub(xx, yy) + .004 + .006 * ust], [0, 0, 0], c]; }, k, h, .2 + .5 * rs());
+  }
+  // Tahtanın kenarı ve gövdenin çevresi krem sözlerle çizilir.
+  for (const s of [-1, 1]) for (const [ic, h, c] of [[1, .021, KREM], [.955, .015, KREM], [.9, .012, ALEV]]) { yield; cizgi(t => { const y = -Math.cos(t * 3.1416); return [s * en(y) * ic, y * BOY]; }, 2.75, h, c, (x, y) => kub(x, y) + .014, .6); }
+  for (const h of [.019, .014]) cizgi(t => { const [x, y] = govde(t); return h > .015 ? [x, y] : [x * .94, -.55 + (y + .55) * .955]; }, 2.75, h, KREM, (x, y) => kub(x, y) + .016, .7);
+  // Dikdörtgen parça: [x, y] ortası, yarım eni ve boyu. Sözler boyuna ya da enine dizilir.
+  function* kutu(x, y, gx, gy, z, renk, enine, h = .013, kat = 2.6) {
+    const K = (i, j) => [[x + gx * i * .97, y + gy * j * .99, z - .012], [0, 0, 0]];
+    ort(.6, K(-1, -1), K(1, -1), K(-1, 1), K(1, -1), K(1, 1), K(-1, 1));
+    const L = enine ? gx : gy, W = enine ? gy : gx, say = Math.max(3, Math.round(4 * L * W / (h * h * 5) * kat));
+    for (let i = 0; i < say; i++) {
+      if (i % 60 === 0) yield;
+      const hh = h * ar(.9, 1.15), k = cek(Math.max(3.2, 2 * L / hh)), w = Math.min(2 * L, soz[k][4] * hh), a = ar(-L + w / 2, L - w / 2), b = ar(-W + hh * .3, W - hh * .3), p = .72 + .45 * i / say, c = renk(b / W, a / L).map(q => q * p * ar(.88, 1.12));
+      ser((X, Y) => { const u = a + (X - .5) * w, v = b + Y; return [enine ? [x + u, y + v, z + .004 * i / say] : [x + v, y + u, z + .004 * i / say], [0, 0, 0], c]; }, k, hh, .5 + .4 * rs());
+    }
+  }
+  // Sap, perdeler, burguluk, manyetikler, köprü ve düğmeler.
+  const Z = .125, SAP = [-.33, .83], KOPRU = -.68, ESIK = .84;
+  yield* kutu(0, (SAP[0] + SAP[1]) / 2, .058, (SAP[1] - SAP[0]) / 2, Z, b => kar(AKCA, [.45, .2, .06], .75 * yum(.1, 1, b)), false);
+  for (let i = 1; i < 20; i++) { const y = ESIK - (ESIK - KOPRU) * (1 - 2 ** (-i / 12)); if (y > SAP[0] + .02) cizgi(t => [-.056 + .112 * t, y], .112, .0125, METAL, () => Z + .009, .8); }
+  for (const i of [3, 5, 7, 9, 12, 15]) { const y = ESIK - (ESIK - KOPRU) * (1 - 2 ** (-(i - .5) / 12)); yield* kutu(0, y, .021, .011, Z + .008, () => [1, .97, .9], true, .011, 3); }
+  yield* kutu(0, .95, .078, .115, Z, (b, a) => kar(GECE, [.42, .12, .1], .5 + .4 * a), false);
+  for (const s of [-1, 1]) { cizgi(t => [s * (.062 + .02 * Math.sin(t * 3.14)), .83 + .235 * t], .24, .014, KREM, () => Z + .012, .8); for (let i = 0; i < 3; i++) yield* kutu(s * .108, .885 + i * .066, .026, .016, Z, () => ALTIN, true, .0125, 4); }
+  for (const y of [-.42, -.56]) { yield* kutu(0, y, .098, .04, Z - .006, b => kar(KREM, [.75, .6, .4], .5 * Math.abs(b)), true); cizgi(t => [-.085 + .17 * t, y], .17, .011, [.35, .2, .15], () => Z + .004, .8); }
+  yield* kutu(0, KOPRU, .1, .02, Z, () => METAL, true); yield* kutu(0, -.765, .085, .016, Z, () => ALTIN, true);
+  for (const [x, y] of [[.17, -.6], [.2, -.7], [.13, -.79]]) for (const [r, h, c] of [[.026, .013, ALTIN], [.014, .012, KREM], [.004, .012, ALTIN]]) cizgi(t => [x + r * Math.cos(-t * 6.2832), y + r * Math.sin(-t * 6.2832)], r * 6.2832, h, c, () => Z - .004, .8);
+  // Altı tel: her biri ince bir söz dizisi.
+  parca = 1;
+  for (let i = 0; i < 6; i++) {
+    yield;
+    const x = (i - 2.5) / 2.5, uz = 1.53, h = .0098 + .0009 * (5 - i);
+    for (let t = 0; t < .985;) {
+      const k = cek(9), w = soz[k][4] * h / uz, t0 = Math.min(t, 1 - w);
+      ser((X, Y) => { const q = t0 + w * X; return [[x * (.062 - .02 * q) + Y, KOPRU + (ESIK - KOPRU) * q, Z + .02], [q, i, 0], kar([1, 1, 1], [1, .85, .55], i < 3 ? .7 : .1)]; }, k, h, .85, 1, 3);
+      t += w;
+    }
+  }
+  // Gökkuşağı: yedi renk, sözler yay boyunca akar.
+  parca = 2;
+  const RENK = [[1, .1, .12], [1, .42, .06], [1, .82, .12], [.2, .85, .3], [.1, .68, 1], [.22, .3, 1], [.66, .2, .95]];
+  for (let b = 0; b < 7; b++) for (let i = 0; i < 520; i++) {
+    if (i % 60 === 0) yield;
+    const r0 = 1.5 - b * .066 + ar(-.03, .03), h = ar(.015, .02), k = cek(9), w = soz[k][4] * h / r0, a = ar(0, 1 - w / 3.1416), p = (.6 + .5 * i / 520) * ar(.85, 1.15);
+    const uc = Math.min(1, .25 + 3 * Math.min(a, 1 - a)), c = kar(RENK[b], [1, 1, 1], .1 * rs()).map(q => q * p);
+    ser((X, Y) => { const q = 3.1416 * (1 - a) - w * X, r = r0 + Y; return [[r * Math.cos(q), -.58 + r * Math.sin(q), -.5 + .01 * i / 520], [q, b, 0], c]; }, k, h, .1 + .5 * a + .2 * rs(), uc);
+  }
+  // Deniz: arkadan öne gelen yüzey. s: 0 ufuk, 1 en yakın.
+  parca = 3;
+  const deniz = s => [-.47 - .8 * s ** 1.15, -.42 + 1.05 * s], sinir = s => 1.42 * Math.sqrt(1 - s ** 2.4 * .93);
+  for (let i = 0; i < 26; i++) for (let j = 0; j < 30; j++) {
+    const k = (i, j) => { const s = i / 26, [y, z] = deniz(s); return [[(j / 15 - 1) * sinir(s) * .96, y - .02, z - .03], [s, 0, 0]]; };
+    ort(.3, k(i, j), k(i, j + 1), k(i + 1, j), k(i, j + 1), k(i + 1, j + 1), k(i + 1, j));
+  }
+  for (let i = 0; i < 5800; i++) {
+    if (i % 60 === 0) yield;
+    const s = Math.min(1, rs() ** .9), g = sinir(s), h = ar(.0135, .0185) * (.85 + .3 * s), k = cek(9), w = soz[k][4] * h, x = ar(-1, 1) * g, ust = i / 5800, [y, z] = deniz(s);
+    const c = kar(kar([.01, .13, .42], [.0, .5, .68], yum(0, .75, s)), [.1, .82, .74], .55 * rs() * s + .1).map(q => q * (.7 + .5 * ust) * ar(.82, 1.18));
+    ser((X, Y) => [[x + (X - .5) * w, y + Y, z + .004 * ust], [s, 0, 0], c], k, h, .1 + .6 * rs(), Math.min(1, (g - Math.abs(x)) * 7 + .15));
+  }
+  const son = [];
+  for (const x of [ucgen, yazi]) { yield; son.push(new Float32Array(x)); }
+  return son;
+}
+
 function rudeKur(tuval) {
   const gl = tuval.getContext("webgl", { alpha: true });
-  let yer = {}, yedek = !gl, rudePr, ucgenTampon, zambak = null, zambakVeri = null, orgu = null, sozler = null, orulsun = false;
+  let yer = {}, yedek = !gl, rudePr, ucgenTampon, zambak = null, sozler = null, orulsun = false;
+  // Rude'un sözlerden örülen halleri. tur: ekrandaki, istenen: sıradaki. Biri küreye toplanmadan öteki açılmaz.
+  let tur = "zambak", istenen = "zambak";
+  const bicimler = {
+    zambak: { or: zambakOr, ortu: ORTU_VERT.replace("HAREKET", HAREKET), yazi: YAZI_VERT.replace("HAREKET", HAREKET) },
+    takanaka: { or: takaOr, ortu: TAKA_ORTU.replace("HAREKET", TAKA_HAREKET), yazi: TAKA_YAZI.replace("HAREKET", TAKA_HAREKET) },
+  };
   function hazirla() {
   const pr = rudePr = gl.createProgram();
   zambak = null;
+  for (const n in bicimler) bicimler[n].hazir = null;
   for (const [tur, kod] of [[gl.VERTEX_SHADER, "attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}"], [gl.FRAGMENT_SHADER, RUDE_FRAG]]) {
     const s = gl.createShader(tur);
     gl.shaderSource(s, kod);
@@ -359,12 +522,13 @@ function rudeKur(tuval) {
   if (gl) hazirla();
   // Zambak ancak gerektiğinde örülür, sonra ekran kartında hazır bekler.
   function zambakHazirla() {
-    if (zambak || yedek || !gl) return;
-    if (!zambakVeri) {
-      if (!orgu) { sozler = sozResmi(); orgu = zambakOr(sozler.yer); }
+    const b = bicimler[istenen];
+    if (b.hazir || yedek || !gl) return;
+    if (!b.veri) {
+      if (!b.orgu) { sozler ||= sozResmi(); b.orgu = b.or(sozler.yer); }
       const bas = performance.now();
-      for (let a = orgu.next(); ; a = orgu.next()) {
-        if (a.done) { zambakVeri = a.value; break; }
+      for (let a = b.orgu.next(); ; a = b.orgu.next()) {
+        if (a.done) { b.veri = a.value; break; }
         if (performance.now() - bas > 5) return;
       }
     }
@@ -379,7 +543,7 @@ function rudeKur(tuval) {
       }
       ["a", "b", "e", "c", "l"].forEach((n, i) => gl.bindAttribLocation(pr, i, n));
       gl.linkProgram(pr);
-      return { pr, yer: Object.fromEntries([..."RTBUYOPSDE", "CM", "CE"].map(n => [n, gl.getUniformLocation(pr, n)])) };
+      return { pr, yer: Object.fromEntries([..."RTBUMYOPSDE", "CM", "CE"].map(n => [n, gl.getUniformLocation(pr, n)])) };
     };
     const doku = (en, kaynak) => {
       const t = gl.createTexture(), sar = kaynak ? gl.REPEAT : gl.CLAMP_TO_EDGE;
@@ -408,7 +572,7 @@ function rudeKur(tuval) {
     const soz = doku(0, sozler.c);
     const an = gl.getExtension("EXT_texture_filter_anisotropic");
     if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
-    zambak = { soz, ...resimler, bugu: kur(TAM_VERT, BUGU_FRAG), isik: kur(TAM_VERT, ISIK_FRAG), ortu: kur(ORTU_VERT.replace("HAREKET", HAREKET), ORTU_FRAG), yazi: kur(YAZI_VERT.replace("HAREKET", HAREKET), YAZI_FRAG), parca: zambakVeri.map((v, i) => {
+    b.hazir = { soz, ...resimler, bugu: kur(TAM_VERT, BUGU_FRAG), isik: kur(TAM_VERT, ISIK_FRAG), ortu: kur(b.ortu, ORTU_FRAG), yazi: kur(b.yazi, YAZI_FRAG), parca: b.veri.map((v, i) => {
       const t = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, t);
       gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
@@ -457,7 +621,7 @@ function rudeKur(tuval) {
     for (const i of [0, 1]) {
       const { pr, yer: y } = i ? zambak.yazi : zambak.ortu, { t, n } = zambak.parca[i], boy = i ? 64 : 36;
       gl.useProgram(pr);
-      for (const n of "RTU") gl.uniform1f(y[n], d[n]);
+      for (const n of "RTUM") gl.uniform1f(y[n], d[n]);
       for (const n of "YOP") if (y[n]) gl.uniform3fv(y[n], ton[n]);
       gl.uniform3fv(y.CM, CICEKLER.flatMap(c => c[0]));
       gl.uniform3fv(y.CE, CICEKLER.flatMap(c => { const u = Math.hypot(...c[1]); return c[1].map(x => x / u); }));
@@ -738,7 +902,9 @@ function rudeKur(tuval) {
     }
     // Zambak: sözler sakince çiçeğe döner, şarkı bitene kadar öyle kalır, sonra yine küreye toplanır.
     if (orulsun) zambakHazirla();
-    zambakYol = kalpAni >= 0 ? 0 : Math.min(1, Math.max(0, zambakYol + (zambakAcik && zambak ? dt / 3.2 : -dt / 2.6)));
+    if (!zambakYol) tur = istenen;
+    zambak = bicimler[tur].hazir;
+    zambakYol = kalpAni >= 0 ? 0 : Math.min(1, Math.max(0, zambakYol + (zambakAcik && zambak && tur === istenen ? dt / 3.2 : -dt / 2.6)));
     d.R = ara(0, 1, zambakYol);
     d.T = zaman;
     // Rude yerinden oynamaz, bütün hareket kendi küresinin içindedir. Yalnızca yanlış şifrede titrer.
@@ -769,12 +935,12 @@ function rudeKur(tuval) {
     konus(soz = []) { hedef = 1; konusma = soz; sozBas = performance.now(); },
     // Müzik yokken uyur, çalınca uyanır.
     uyu(evet) { uyuyor = evet; },
-    // acik: true ise zambağa döner ve öyle kalır, false ise küreye toplanır. Araya kalp girerse sonra yine açar.
-    zambak(acik) { zambakAcik = acik; if (acik) orulsun = true; },
+    // acik: true ise zambağa ya da Takanaka'nın gitarına döner ve öyle kalır, false ise küreye toplanır. Araya kalp girerse sonra yine açar.
+    zambak(acik, hangi = "zambak") { zambakAcik = acik; if (acik) { istenen = hangi; orulsun = true; } },
     // İkimizin şarkısı çalarken iki evrene ayrılır. oku(): şarkının [yeri, süresi], saniye.
     evren(acik, oku) { evrenHedef = acik ? 1 : 0; if (oku) yerOku = oku; },
     // Birazdan açacaksa iplikleri önceden örmeye başlar.
-    zambakOr() { orulsun = true; },
+    zambakOr(hangi = "zambak") { istenen = hangi; orulsun = true; },
     kalp() { hedef = 1; kalpAni = performance.now(); },
     sus() { hedef = 0; },
   };

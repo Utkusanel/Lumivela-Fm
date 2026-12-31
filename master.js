@@ -240,7 +240,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
     const bekleyen = ek.bekleyenler(sarkilar), ozelNotlar = url => Object.fromEntries(kasa.profiller.map(p => [p.id, p.ozel?.notlar?.[url] || []]));
     gelenleriCiz();
     $("m-sarkilar").replaceChildren(...[...sarkilar, ...bekleyen].map(s => {
-      const i = s.ad.indexOf(" - "), form = document.createElement("form"), a = alanlar(s.ad, s.notlar || [], s.zambak, s.mod, s.evren, kisiler(), ozelNotlar(s.url)), tamam = Object.assign(document.createElement("button"), { textContent: "Kaydet", className: "ana" });
+      const i = s.ad.indexOf(" - "), form = document.createElement("form"), a = alanlar(s.ad, s.notlar || [], s.zambak, s.mod, s.evren, kisiler(), ozelNotlar(s.url), s.takanaka), tamam = Object.assign(document.createElement("button"), { textContent: "Kaydet", className: "ana" });
       form.hidden = true;
       form.append(...a.dugumler, tamam);
       form.onsubmit = o => {
@@ -250,7 +250,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
         sarkiIsi("Kaydediliyor", "Kaydedildi. Yayına çıkınca radyoya geçer.", ({ veri, kasa: k }) => {
           const h = veri.sarkilar.find(x => x.url === s.url);
           if (!h) throw new Error("Bu şarkı silinmiş. Sayfayı yenile.");
-          h.ad = y.ad; h.notlar = y.notlar; h.zambak = y.zambak; h.mod = y.mod; h.evren = y.evren;
+          h.ad = y.ad; h.notlar = y.notlar; h.zambak = y.zambak; h.takanaka = y.takanaka; h.mod = y.mod; h.evren = y.evren;
           ozelNotYaz(k, s.url, y.ozel);
         });
       };
@@ -272,6 +272,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
         li.firstChild.append(p);
       }
       if (s.zambak) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "Zambak açar" }));
+      if (s.takanaka) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "Takanaka'nın gitarı" }));
       if (s.evren) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "İkimizin şarkısı" }));
       li.append(form);
       return li;
@@ -342,7 +343,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
       await sarkiKaydet(({ veri, liste, dosyalar, kasa: k }) => {
         for (const s of eklenen) {
           const no = rastgele(), url = `/veri/muzik/${no}.${s.uz}`;
-          veri.sarkilar.push({ ad: s.ad, url, notlar: s.notlar, zambak: s.zambak, evren: s.evren, mod: s.mod });
+          veri.sarkilar.push({ ad: s.ad, url, notlar: s.notlar, zambak: s.zambak, takanaka: s.takanaka, evren: s.evren, mod: s.mod });
           ozelNotYaz(k, url, s.ozel);
           liste[url] = [no + ".bin", TUR[s.uz]];
           dosyalar[`veri/${no}.bin`] = { sha: s.sha };

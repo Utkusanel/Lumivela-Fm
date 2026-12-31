@@ -217,7 +217,7 @@ function notuHazirla() {
   const n = calan.notlar || [], i = notSira.get(calan.url) || 0;
   sarkiNotu = n.length ? n[i % n.length] : null;
   notSira.set(calan.url, i + 1);
-  if (calan.zambak) rude.zambakOr();
+  if (orulu(calan)) rude.zambakOr(orulu(calan));
   else rude.zambak(false);
 }
 
@@ -230,7 +230,7 @@ window.listeYenilendi = async () => {
   for (const s of yeni) if (!eski.has(s.url)) kuyruk.splice(Math.min(1, kuyruk.length) + Math.floor(Math.random() * kuyruk.length), 0, s);
   if (calan && bul.has(calan.url)) {
     calan = bul.get(calan.url);
-    if (!muzik.loop) { rude.zambak(!!calan.zambak); rude.evren(calan.evren); if (calan.mod) rude.sarki(calan.url, null, calan.mod); }
+    if (!muzik.loop) { rude.zambak(!!orulu(calan), orulu(calan) || undefined); rude.evren(calan.evren); if (calan.mod) rude.sarki(calan.url, null, calan.mod); }
   }
   window.menuYenile?.();
   durumYaz();
@@ -365,6 +365,8 @@ async function analizEt() {
     if (!iptal()) rude.sarki(calan.url, null, calan.mod);
   }
 }
+// Şarkıda Rude'un döneceği hal.
+const orulu = s => s.zambak ? "zambak" : s.takanaka ? "takanaka" : "";
 // İkimizin şarkısında küreler çalan yere göre ayrılır ve kavuşur. Şarkı değişirken Rude tektir.
 rude.evren(false, () => muzik.loop || degisiyor || !(muzik.duration > 0) ? null : [muzik.currentTime, sesSonu()]);
 let vurusKare = 0;
@@ -628,8 +630,8 @@ function calarKur(m) {
 function caliyorOldu() {
   hata = 0;
   if (duraklatildi) duraklatildi = false;
-  // İşaretli şarkı çalarken Rude şarkı bitene kadar zambaktır.
-  if (!muzik.loop) { rude.zambak(!!calan.zambak); rude.evren(calan.evren); }
+  // İşaretli şarkı çalarken Rude şarkı bitene kadar zambak ya da Takanaka'nın gitarıdır.
+  if (!muzik.loop) { rude.zambak(!!orulu(calan), orulu(calan) || undefined); rude.evren(calan.evren); }
   if (susuyor) { susuyor = false; konus(); }
   durumYaz();
 }

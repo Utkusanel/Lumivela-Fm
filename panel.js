@@ -70,7 +70,7 @@ window.panel = (() => {
     s.append(new Option("Herkes", ""), ...kisiler.map(p => new Option("Yalnızca " + p.ad, p.id)));
     return s;
   };
-  function alanlar(ad, notlar, zambakli = false, mod = "", evrenli = false, kisiler = [], ozel = {}) {
+  function alanlar(ad, notlar, zambakli = false, mod = "", evrenli = false, kisiler = [], ozel = {}, takanakali = false) {
     const i = ad.indexOf(" - "), etiket = (yazi, e) => { const l = document.createElement("label"); l.append(yazi, e); return l; };
     const giris = deger => Object.assign(document.createElement("input"), { value: deger, maxLength: 120, autocomplete: "off" });
     const sanatci = giris(i < 0 ? "" : ad.slice(0, i)), sarki = giris(i < 0 ? ad : ad.slice(i + 3)), not = Object.assign(document.createElement("textarea"), { rows: 3, maxLength: 1500, value: notlar.join("\n") });
@@ -82,6 +82,11 @@ window.panel = (() => {
     const satirla = m => m.split("\n").map(n => n.replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean);
     const zambak = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!zambakli }), kutucuk = etiket("Bu şarkı boyunca Rude zambak olsun", zambak);
     kutucuk.className = "secim";
+    const takanaka = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!takanakali }), takanakaKutusu = etiket("Takanaka: bu şarkı boyunca Rude sörf tahtası gitar olsun", takanaka);
+    takanakaKutusu.className = "secim";
+    // Rude aynı anda tek bir şeye dönüşür.
+    zambak.addEventListener("change", () => { if (zambak.checked) takanaka.checked = false; });
+    takanaka.addEventListener("change", () => { if (takanaka.checked) zambak.checked = false; });
     const evren = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!evrenli }), evrenKutusu = etiket("İkimizin şarkısı: Rude Miles ve Gwen'e ayrılsın, sonunda kavuşsun", evren);
     evrenKutusu.className = "secim";
     const duygu = document.createElement("select"), oneri = Object.assign(document.createElement("small"), { hidden: true });
@@ -90,7 +95,7 @@ window.panel = (() => {
     duygu.onchange = () => { oneri.hidden = true; };
     const duyguKutusu = etiket("Duygusu", duygu);
     duyguKutusu.append(oneri);
-    return { dugumler: [etiket("Sanatçı", sanatci), etiket("Şarkı", sarki), duyguKutusu, ...(kisiler.length ? [etiket("Not kime özel?", kime)] : []), etiket("Başlayınca Rude ne yazsın? Her satır ayrı bir not, her çalışta biri çıkar. Boş kalabilir.", not), ...(zambakli === null ? [] : [kutucuk, evrenKutusu])],
+    return { dugumler: [etiket("Sanatçı", sanatci), etiket("Şarkı", sarki), duyguKutusu, ...(kisiler.length ? [etiket("Not kime özel?", kime)] : []), etiket("Başlayınca Rude ne yazsın? Her satır ayrı bir not, her çalışta biri çıkar. Boş kalabilir.", not), ...(zambakli === null ? [] : [kutucuk, takanakaKutusu, evrenKutusu])],
       // Sesten gelen tahmin. Elle seçilene dokunmaz.
       async oner(is) {
         if (duygu.value) return;
@@ -106,7 +111,7 @@ window.panel = (() => {
       oku() {
         sakla();
         const s = sanatci.value.trim().replaceAll(" - ", "-"), a = sarki.value.trim();
-        return { ad: s ? `${s} - ${a}` : a, bos: !a, notlar: satirla(taslak[""]), ozel: Object.fromEntries(kisiler.map(p => [p.id, satirla(taslak[p.id])])), zambak: zambak.checked, evren: evren.checked, mod: duygu.value };
+        return { ad: s ? `${s} - ${a}` : a, bos: !a, notlar: satirla(taslak[""]), ozel: Object.fromEntries(kisiler.map(p => [p.id, satirla(taslak[p.id])])), zambak: zambak.checked, takanaka: takanaka.checked, evren: evren.checked, mod: duygu.value };
       } };
   }
   // Duygu modeli büyüktür, yalnızca ilk şarkı seçilince iner.
