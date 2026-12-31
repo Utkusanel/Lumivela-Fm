@@ -277,8 +277,9 @@ function sureSay() {
 
 const bekle = ms => new Promise(r => { kapat = r; setTimeout(r, ms); });
 
-// Rude'un yazısı: harfler Rude'dan süzülüp sırayla yerine oturur. Son harfin oturma süresini ve sözcüklerin anlarını verir.
+// Rude'un yazısı kilometre sayacı gibi yana döner: her harf alfabede sırayla ilerler, yavaşlar, kendi harfinde durur. Son harfin oturma süresini ve sözcüklerin anlarını verir.
 const SAKIN = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const ALFABELER = ["abcçdefgğhıijklmnoöprsştuüvyz", "ABCÇDEFGĞHIİJKLMNOÖPRSŞTUÜVYZ", "0123456789"];
 function yaz(metin, nadir) {
   const y = $("yazi"), harfler = [];
   $("okuyucu").textContent = metin;
@@ -301,14 +302,28 @@ function yaz(metin, nadir) {
   const sigmaz = () => harfler.length && harfler.at(-1).offsetTop + harfler.at(-1).offsetHeight > y.clientHeight + 1 || y.scrollWidth > y.clientWidth + 1;
   do y.style.fontSize = punto + "px"; while (sigmaz() && --punto > 12);
   if (SAKIN) return { sure: 0, sozler: [] };
-  const ara = Math.min(38, 3800 / harfler.length);
-  // Yolun yalnızca son bölümü görünür: harf Rude'a doğru biraz içeride ve yukarıda belirir. Alt satırlar üsttekinin içinden geçmesin diye alçaktan gelir.
-  const r = $("rude").getBoundingClientRect(), hx = r.left + r.width / 2;
-  const yerler = harfler.map(s => s.getBoundingClientRect());
+  const ara = Math.min(36, 3000 / harfler.length);
+  // Uzun sözde harfler daha az döner. Alfabede olmayan işaretler yalnızca belirir.
+  const adet = harfler.length > 70 ? 5 : 7, enler = harfler.map(s => s.getBoundingClientRect().width);
   harfler.forEach((s, i) => {
-    const k = yerler[i];
-    s.style.cssText = `--x:${((hx - k.left - k.width / 2) * .22).toFixed(1)}px;--y:${(k.top - yerler[0].top > 4 ? -.3 * punto : -1.3 * punto).toFixed(1)}px;--bekle:${Math.round(i * ara)}ms`;
-    s.classList.add("gelen");
+    const h = s.textContent, a = ALFABELER.find(a => a.includes(h));
+    s.style.setProperty("--bekle", Math.round(i * ara) + "ms");
+    if (!a) { s.classList.add("beliren"); return; }
+    const yer = a.indexOf(h), serit = document.createElement("span"), pencere = document.createElement("span"), asil = document.createElement("b");
+    asil.textContent = h;
+    pencere.className = "pencere";
+    serit.className = "serit";
+    for (let n = adet; n >= 0; n--) {
+      const g = document.createElement("i");
+      g.textContent = a[(yer - n + a.length) % a.length];
+      g.style.transform = `translateX(calc(var(--en)*${adet - n}))`;
+      serit.append(g);
+    }
+    serit.style.cssText = `--adet:${adet};--en:${Math.max(enler[i] + 3, punto * .82).toFixed(1)}px`;
+    // Harf durunca sayaç kalkar, düz yazı kalır.
+    serit.onanimationend = () => { s.textContent = h; };
+    pencere.append(serit);
+    s.replaceChildren(asil, pencere);
   });
   // Her sözcüğün harfleri akarken Rude da kıpırdar, sözcük aralarında durulur.
   let n = 0;

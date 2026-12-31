@@ -93,10 +93,14 @@ body.fisilti :is(#ekran,#yazi){opacity:0;transition:opacity .3s}
 #yazi.kirik{translate:calc(var(--bozuk,0)*.35em) 0}
 #yazi.kirik .harf{text-shadow:calc(var(--bozuk,0)*-.12em) 0 #ff2f7d,calc(var(--bozuk,0)*.12em) 0 #16d5e0}
 .kelime{display:inline-block;white-space:nowrap}
-.harf{display:inline-block;height:1.3em;vertical-align:bottom}
-/* Harf Rude'dan gelir, yavaşlayarak yerine oturur. */
-.harf.gelen{animation:gel .8s cubic-bezier(.16,.84,.3,1) var(--bekle) backwards}
-@keyframes gel{from{transform:translate(var(--x),var(--y)) scale(.45);opacity:0}45%{opacity:.75}to{transform:none;opacity:1}}
+.harf{position:relative;display:inline-block;height:1.3em;vertical-align:bottom}
+/* Sayaç: harfin yerinden alfabe yana akar, yavaşlayıp asıl harfte durur. Kenarlar yumuşaktır. */
+.harf b{font-weight:inherit;visibility:hidden}
+.pencere{position:absolute;inset:0 -.06em;overflow:hidden;animation:belir .15s var(--bekle) backwards;-webkit-mask:linear-gradient(90deg,#0000,#000 22%,#000 78%,#0000);mask:linear-gradient(90deg,#0000,#000 22%,#000 78%,#0000)}
+.serit{position:absolute;inset:0;animation:say .9s cubic-bezier(.33,1,.68,1) var(--bekle) both}
+.serit i{position:absolute;inset:0;display:flex;justify-content:center;font-style:normal}
+.harf.beliren{animation:belir .3s calc(var(--bekle) + .5s) backwards}
+@keyframes say{to{transform:translateX(calc(var(--adet)*var(--en)*-1))}}
 #okuyucu{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 footer{display:grid;grid-template-columns:1fr auto;gap:.75rem 1.5rem;align-items:end}
 #ekran{transition:opacity .25s;min-width:0}
