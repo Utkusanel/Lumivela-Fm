@@ -111,6 +111,7 @@ window.site = (() => {
     for (const [n, s] of Object.entries(gelen)) {
       if (n === "calan") {
         try { p.calan = s ? json(await coz(bayt(s).buffer, p.k)) : null; } catch { p.calan = null; }
+        esBak(p).catch(() => {});
         continue;
       }
       if (!s) { p.yazilar.delete(n); bekleyen = bekleyen.filter(m => m.no !== n); continue; }
@@ -296,15 +297,46 @@ window.site = (() => {
     clearTimeout(nabiz);
     if (gitti) acik = false;   // Sayfa kapanırken gelen son olaylar "burada" yazmasın.
     const govde = JSON.stringify({ son: { ".sv": "timestamp" }, acik, caliyor: acik && caliyor });
-    for (const p of kisiler) asil((kasa ? p.burada : p.kanal) + "/durum.json?print=silent", { method: "PUT", keepalive: true, body: govde }).catch(() => {});
+    const t = Date.now();
+    for (const p of kisiler) asil((kasa ? p.burada : p.kanal) + "/durum.json", { method: "PUT", keepalive: true, body: govde }).then(c => c.json()).then(d => saatKur(d.son, t)).catch(() => {});
+    if (kasa && document.hidden && caliyor) calanOku();
     if (acik) nabiz = setTimeout(nabizAt, document.hidden ? 180000 : 60000);
   }
   // Çalan şarkının adı yazılar gibi şifreli gider, adı ayrılmış "calan" kaydında durur.
-  let calanUrl = "";
-  async function calaniYaz(s) {
-    try { await canliIste(kisi, "/yazi/calan", "PUT", b64(await gizle({ ad: s.ad, sanatci: s.sanatci }, kisi.k))); }
-    catch { if (calanUrl === s.url) calanUrl = ""; /* Sonraki durum değişiminde yeniden denenir. */ }
+  // Birlikte dinleme için şarkının başladığı an da gider. Cihaz saatleri tutmayabilir, anlar sunucu saatiyle yazılır.
+  let saatFarki = 0, saatPayi = Infinity, saatGeldi;
+  const saat = Promise.race([new Promise(r => { saatGeldi = r; }), new Promise(r => setTimeout(r, 8000))]);
+  function saatKur(sunucu, t) {
+    const pay = Date.now() - t;
+    if (!Number.isFinite(sunucu) || pay > saatPayi + 200) return;
+    saatPayi = Math.min(pay, saatPayi);
+    saatFarki = sunucu - t - pay / 2;
+    saatGeldi();
   }
+  let calanSon = null, calanSayaci = 0, izlenen = null, izlenenCalan = null;
+  async function calaniYaz(s) {
+    await saat;
+    if (s !== calanSon) return;
+    const { bas, ...x } = s;
+    try { await canliIste(kisi, "/yazi/calan", "PUT", b64(await gizle({ ...x, bas: Math.round(bas + saatFarki), yazildi: Math.round(Date.now() + saatFarki) }, kisi.k))); }
+    catch { if (s === calanSon) calanSayaci = setTimeout(calaniYaz, 5000, s); }
+  }
+  // Master çalan kişiyi izler. Kişinin hâlâ burada olduğuna bakılır, durumu henüz gelmediyse yeni şarkı kaydı yeter.
+  const izlenir = p => !!p?.calan?.url && p.calan.cal && (durumMetni(p).acik && p.durum.caliyor || !(p.durum?.son >= p.calan.yazildi) && Date.now() + saatFarki - p.calan.yazildi < 20000);
+  async function esBak(p) {
+    if (!kasa) return;
+    await saat;
+    if (p && !izlenir(p)) await durumOku(p);
+    if (!kisiler.includes(izlenen) || !izlenir(izlenen)) izlenen = kisiler.find(izlenir) || null;
+    const c = izlenen?.calan || null;
+    if (c === izlenenCalan) return;
+    izlenenCalan = c;
+    if (c && !liste?.[decodeURIComponent(c.url)] && !bekleyenler([]).some(s => s.url === c.url)) await tazele();
+    window.esle?.(c && { url: c.url, sonra: c.sonra, sure: c.sure, bas: c.bas - saatFarki });
+  }
+  // Ekran kapalıyken akış da kapalıdır, çalan şarkı arada bir sorulur.
+  const calanOku = () => Promise.all(kisiler.map(async p => { await durumOku(p); await yaziGeldi(p, "/calan", await canliIste(p, "/yazi/calan")); })).catch(() => {});
+  let bakilan = "";
   function nabizBasla() {
     nabizVar = true;
     nabizAt();
@@ -335,8 +367,9 @@ window.site = (() => {
   async function ikimizBak() {
     if (document.hidden) return;
     try { await Promise.all(kisiler.map(durumOku)); } catch { return ikimizYaz(false, "Bağlantı yok"); }
+    await esBak().catch(() => {});
     const burada = kisiler.filter(p => durumMetni(p).acik), adlar = l => l.map(p => p.ad).join(", ");
-    ikimizYaz(!!burada.length, kasa ? burada.length ? adlar(burada) + " şu an burada" : "Şu an yalnızca sen buradasın"
+    ikimizYaz(!!burada.length, kasa ? window.esli?.() && izlenen ? `${izlenen.ad} ile aynı şarkıyı dinliyorsun` : burada.length ? adlar(burada) + " şu an burada" : "Şu an yalnızca sen buradasın"
       : burada.length ? "Şu an ikiniz de buradasınız" : "Şu an yalnızca sen buradasın");
   }
   async function durumOku(p) {
@@ -464,8 +497,17 @@ window.site = (() => {
         if (hal() !== eski) await window.listeYenilendi?.();
       },
     } : null,
+    yer({ yer, ...s }) {
+      if (!kisi || !CANLI) return;
+      const yeni = { ...s, bas: Date.now() - yer * 1000 }, e = calanSon;
+      if (e && e.url === s.url && e.cal === s.cal && e.sonra === s.sonra && (!s.cal || Math.abs(e.bas - yeni.bas) < 300)) return;
+      calanSon = yeni;
+      clearTimeout(calanSayaci);
+      calanSayaci = setTimeout(calaniYaz, 200, yeni);
+    },
     durum(c, sarki) {
-      if (kisi && CANLI && c && sarki.url !== calanUrl) { calanUrl = sarki.url; calaniYaz(sarki); }
+      // Ekran kapalıyken şarkı değişince kişinin çaldığına yeniden bakılır.
+      if (kasa && CANLI && c && document.hidden && sarki.url !== bakilan) { bakilan = sarki.url; setTimeout(calanOku, 7000); }
       if (c === caliyor) return;
       caliyor = c;
       if (CANLI && nabizVar) nabizAt();

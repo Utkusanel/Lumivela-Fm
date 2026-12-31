@@ -234,6 +234,7 @@ window.listeYenilendi = async () => {
   }
   window.menuYenile?.();
   durumYaz();
+  esBak();
 };
 
 const anonsIste = async acilis => {
@@ -453,6 +454,45 @@ function sesIzniAl() {
   yedek.play().then(() => yedek.pause()).catch(() => {});
 }
 
+// Birlikte dinleme: dinleyen kişi önde gider, master onun şarkısına ve saniyesine uyar. Kişinin yayınına hiç dokunulmaz.
+// es: kişinin çaldığı { url, bas: şarkının başladığı an, sure, sonra: sıradaki şarkısı }. Kişi çalmıyorsa null, radyo kendi sırasıyla sürer.
+let es = null, esSarma = 0, esBakis = 0;
+const esYeri = () => Math.max(0, (Date.now() - es.bas) / 1000);
+window.esle = e => { es = e; esSarma = 0; esBak(); };
+window.esli = () => !!es && basladi && !duraklatildi && !degisiyor && calan?.url === es.url && Math.abs(esYeri() - muzik.currentTime) < 2;
+const oneAl = s => { if (kuyruk[0]?.url !== s.url) kuyruk = [s, ...kuyruk.filter(x => x.url !== s.url)]; };
+function siraKur() {
+  const yer = es ? esYeri() : 0;
+  if (es && yer < es.sure + 20) {
+    const url = yer > es.sure - 8 || calan?.url === es.url ? es.sonra : es.url, s = url !== calan?.url && yayin.sarkilar.find(s => s.url === url);
+    if (s) return oneAl(s);
+  }
+  window.notluOne?.();
+}
+function esBak() {
+  esBakis = Date.now();
+  if (!es || !basladi || duraklatildi || karsiliyor) return;
+  const yer = esYeri();
+  if (calan?.url !== es.url) {
+    // Şarkı bitmek üzereyse ya da burada sıradakine önce geçildiyse geri dönülmez.
+    if (yer > es.sure - 8 || calan?.url === es.sonra && yer > es.sure - 25) return;
+    const s = yayin.sarkilar.find(s => s.url === es.url);
+    if (s) { oneAl(s); sonraki(); }
+    return;
+  }
+  if (degisiyor || muzik.loop || !(muzik.duration > 0)) return;
+  siraKur();
+  if (hazirUrl && kuyruk.length && hazirUrl !== kuyruk[0].url) siradakiniHazirla();
+  if (Math.abs(yer - muzik.currentTime) < .6 || yer > muzik.duration - 1 || Date.now() - esSarma < 4000) return;
+  esSarma = Date.now();
+  muzik.currentTime = yer;
+}
+// Kişinin çaldığı şarkı ve yeri master'a gider.
+function yerYaz() {
+  if (!basladi || !calan || !duraklatildi && (muzik.loop || degisiyor || !(muzik.duration > 0))) return;
+  window.site?.yer({ ad: calan.ad, sanatci: calan.sanatci, url: calan.url, cal: !duraklatildi, yer: muzik.currentTime, sure: muzik.duration || 0, sonra: kuyruk[0]?.url || "" });
+}
+
 // Sıradaki şarkı baştan hazır dursun, ekran kapalıyken geçişte beklenmesin.
 let hazirUrl = "", degisiyor = false;
 function siradakiniHazirla() {
@@ -464,7 +504,7 @@ function siradakiniHazirla() {
 function sarkiCal() {
   if (!yayin.sarkilar.length) return;
   if (!kuyruk.length) kuyruk = karistir(yayin.sarkilar);
-  window.notluOne?.();
+  siraKur();
   calan = kuyruk.shift();
   window.notluBasladi?.();
   caldiYaz(calan.url);
@@ -501,7 +541,7 @@ async function baslat(url) {
   muzik.src = url;
   solma(muzik, 1, suren ? 2500 : ACILMA);
   if (!kuyruk.length) kuyruk = karistir(yayin.sarkilar);
-  window.notluOne?.();
+  siraKur();
   siradakiniHazirla();
   if (!duraklatildi) muzik.play().catch(() => {});
 }
@@ -516,7 +556,7 @@ function sesSonu() {
 }
 function gecisBak() {
   if (sesKilitli || duraklatildi || !(muzik.duration > 40) || !kuyruk.length || muzik.currentTime < sesSonu() - GECIS) return;
-  window.notluOne?.();
+  siraKur();
   if (hazirUrl !== kuyruk[0].url) { if (hazirUrl) siradakiniHazirla(); return; }
   window.aniBak?.(true);
   sonraki();
@@ -609,6 +649,7 @@ $("oynat").onclick = () => {
     }
   }
   durumYaz();
+  yerYaz();
 };
 // İki çalar da aynı işleri yapar, yalnızca o an çalan dinlenir.
 function calarKur(m) {
@@ -624,8 +665,10 @@ function calarKur(m) {
     window.aniBak?.();
     if (!document.hidden) ciz();
     gecisBak();
+    if (es && Date.now() - esBakis > 5000) esBak();
   });
-  m.onloadedmetadata = bu(() => { if (m.loop) return; ciz(); analizEt(); });
+  m.onseeked = bu(yerYaz);
+  m.onloadedmetadata = bu(() => { if (m.loop) return; ciz(); analizEt(); esBak(); });
 }
 function caliyorOldu() {
   hata = 0;
@@ -634,10 +677,12 @@ function caliyorOldu() {
   if (!muzik.loop) { rude.zambak(!!orulu(calan), orulu(calan) || undefined); rude.evren(calan.evren); }
   if (susuyor) { susuyor = false; konus(); }
   durumYaz();
+  yerYaz();
+  esBak();
 }
 // Telefon görüşmesi gibi dışarıdan gelen duraklatmada düğme de duraklatılmış görünsün.
 function durduruldu() {
-  if (basladi && !duraklatildi && !muzik.ended && muzik.paused && muzik.currentTime > 0) { duraklatildi = true; gideniBirak(); durumYaz(); }
+  if (basladi && !duraklatildi && !muzik.ended && muzik.paused && muzik.currentTime > 0) { duraklatildi = true; gideniBirak(); durumYaz(); yerYaz(); }
 }
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) ciz();
@@ -645,6 +690,7 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden && gorunce) { gorunce = false; konus(); }
 });
 function acilamadi() {
+  if (es && calan?.url === es.url) es = null;   // Açılmayan şarkıya yeniden dönülmesin.
   if (++hata < Math.max(3, yayin.sarkilar.length)) sarkiCal();
   else goster("Şarkılar açılamadı.", window.site ? "Bağlantı gelince kendiliğinden devam eder." : "Dosyaları kontrol et ya da radyoyu yeniden başlat.");
 }
