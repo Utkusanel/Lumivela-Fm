@@ -82,7 +82,7 @@ window.panel = (() => {
     const satirla = m => m.split("\n").map(n => n.replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean);
     const zambak = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!zambakli }), kutucuk = etiket("Bu şarkı boyunca Rude zambak olsun", zambak);
     kutucuk.className = "secim";
-    const takanaka = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!takanakali }), takanakaKutusu = etiket("Takanaka: bu şarkı boyunca Rude sörf tahtası gitar olsun", takanaka);
+    const takanaka = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!takanakali }), takanakaKutusu = etiket("Takanaka: bu şarkı boyunca Rude düşen panda olsun", takanaka);
     takanakaKutusu.className = "secim";
     // Rude aynı anda tek bir şeye dönüşür.
     zambak.addEventListener("change", () => { if (zambak.checked) takanaka.checked = false; });

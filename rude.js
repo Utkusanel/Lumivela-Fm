@@ -334,156 +334,222 @@ function* zambakOr(soz) {
   return son;
 }
 
-// Takanaka: sörf tahtası gitar, gökkuşağı ve deniz. Zambak gibi hepsi sözlerden örülür.
-// e.x: gecikme + 2 * parça. Parça 0: gitar, 1: teller, 2: gökkuşağı, 3: deniz. b: parçanın kendi ölçüleri.
-// Gitar kendi ekseninde kayıtlıdır (y: boyu, x: eni). Dalgada salınır, teller müzikle titreşir, deniz akar.
-const TAKA_HAREKET = `uniform float M;
-float dalga(float x,float s){return (.5*sin(x*3.4+s*5.+T*1.5)+.3*sin(x*6.1-s*7.+T*1.1)+.2*sin(x*2.1+s*11.-T*.8))*(.35+.65*s);}
+// Takanaka: Rude'un halkaları içinde serbest düşen panda. Zambak gibi sözlerden örülür, rengini Rude'dan alır.
+// e.x: gecikme + 2 * parça. 0: halkalar, 1: rüzgâr, 2: gövde, 3: baş, 4-5: kollar, 6-7: bacaklar, 8: gözler, 9: manzara.
+// b: halkada [sıra, renk], rüzgârda [yer, faz, derinlik], pandada x: kenar ışığı, gözde y: gözün ortası. Örtüde alt boyanın rengi.
+const PANDA_HAREKET = `uniform float M;
+vec3 cev(vec3 p,vec3 m,vec3 k,float w){p-=m;float c=cos(w),s=sin(w);return m+p*c+cross(k,p)*s+k*dot(k,p)*(1.-c);}
+float halka(float q,float s){return 1.+.05*sin(q*2.+T*.52+s*2.1)+.035*sin(q*3.-T*.41+s*1.3)+.012*sin(q*7.+T*.9)*(.4+M)+.03*U;}
 vec3 oynat(vec3 a,vec3 b,float n){
-if(n>2.5){float h=dalga(a.x,b.x);return a+vec3(.03*cos(a.x*3.4+b.x*5.+T*1.5),.15*h,.05*h);}
-if(n>1.5)return a+vec3(normalize(a.xy-vec2(0.,-.58))*.012*sin(T*.8-b.x*9.),0.);
-if(n>.5)a.x+=sin(b.x*3.1416)*(.0035+.011*M)*sin(T*34.+b.y*2.3);
-float w=.32*sin(T*.45),c=cos(w),s=sin(w);a=vec3(a.x*c+a.z*s,a.y,a.z*c-a.x*s);
-w=.07*sin(T*.37+1.);c=cos(w);s=sin(w);a=vec3(a.x,a.y*c-a.z*s,a.z*c+a.y*s);
-w=-.6+.055*sin(T*.62);c=cos(w);s=sin(w);
-return vec3(a.x*c-a.y*s,a.x*s+a.y*c,a.z)+vec3(.03,.07+.035*sin(T*.9),-.06);}`;
-const TAKA_ORTU = `attribute vec3 a,b;attribute vec3 e;uniform float R,T;varying float g;
+// Manzara ilk halkayla birlikte dalgalanır, içi yerinde kalır.
+if(n>8.5){float r=length(a.xy)/1.21;return vec3(a.xy*mix(1.,halka(atan(a.y,a.x+.0001)-T*.09,0.),r*r),a.z);}
+if(n<.5){float q=atan(a.y,a.x),w=T*.09*(b.x>.5&&b.x<1.5?-1.:1.),c=cos(w),s=sin(w);
+a.xy*=halka(q,b.x);return vec3(a.x*c-a.y*s,a.x*s+a.y*c,a.z);}
+if(n<1.5){float t=fract(T*(.2+.12*fract(b.y*7.3))+b.y);return vec3(b.x+a.x,mix(-1.7,1.5,t)+a.y,b.z);}
+if(n>7.5)a.y=mix(a.y,b.y,.94*pow(max(0.,sin(T*.83)),70.));
+if(n>7.5||(n>2.5&&n<3.5)){a=cev(a,vec3(.12,.02,.2),vec3(0.,0.,1.),.075*sin(T*.71));a=cev(a,vec3(.12,.02,.2),vec3(0.,1.,0.),.14*sin(T*.47+1.));}
+float g=.7+.7*M;
+if(n>3.5&&n<4.5)a=cev(a,vec3(0.,.02,.1),vec3(0.,0.,1.),.1*g*sin(T*1.05));
+if(n>4.5&&n<5.5)a=cev(a,vec3(.34,-.02,.15),vec3(.5,0.,.866),.11*g*sin(T*.93+2.));
+if(n>5.5&&n<6.5)a=cev(a,vec3(.62,.04,-.2),vec3(.3,0.,.954),.085*g*sin(T*.87+1.));
+if(n>6.5&&n<7.5)a=cev(a,vec3(.5,.1,-.3),vec3(.3,0.,.954),.085*g*sin(T*.99+4.));
+a.y+=.0035*sin(T*5.+a.x*17.+a.z*9.);
+vec3 m=vec3(.2,.05,0.);
+a=cev(a,m,vec3(0.,0.,1.),.07*sin(T*.53));a=cev(a,m,vec3(1.,0.,0.),.09*sin(T*.41+2.));a=cev(a,m,vec3(0.,1.,0.),.12*sin(T*.37));
+return m+(a-m)*1.12+vec3(.03*sin(T*.31)-.2,.05*sin(T*.66)-.02,0.);}`;
+const PANDA_ORTU = `attribute vec3 a,b;attribute vec3 e;uniform float R,T,U;uniform vec3 Y,O,P;varying float g;varying vec3 r;
 HAREKET
-void main(){float n=floor(e.x*.5),gc=e.x-n*2.;g=clamp(R*1.45-gc*.45,0.,1.);g=g*g*(3.-2.*g);vec3 q=oynat(a,b,n);
+void main(){float n=floor(e.x*.5),gc=e.x-n*2.;g=clamp(R*1.45-gc*.45,0.,1.);g=g*g*(3.-2.*g);r=b+mix(O,Y,.35)*e.y*.7;if(n>8.5)r=mix(b,O*dot(b,vec3(.4)),.16);vec3 q=oynat(a,b,n);
 float p=1./(1.-q.z*.16);gl_Position=vec4(q.xy*p/1.6,-q.z*.4,1.);}`;
-const TAKA_YAZI = `attribute vec3 a,b,c;attribute vec3 e;attribute vec4 l;uniform float R,T,U;uniform vec3 Y,O,P;varying vec4 v;varying vec2 w;
+const PANDA_BOYA = "precision mediump float;varying float g;varying vec3 r;void main(){if(g<.7)discard;float a=smoothstep(.7,1.,g);gl_FragColor=vec4(r*a,a);}";
+const PANDA_YAZI = `attribute vec3 a,b,c;attribute vec3 e;attribute vec4 l;uniform float R,T,U;uniform vec3 Y,O,P;varying vec4 v;varying vec2 w;
 HAREKET
-void main(){float n=floor(e.x*.5),gc=e.x-n*2.,g=clamp(R*1.45-gc*.45,0.,1.);g=g*g*(3.-2.*g);vec3 q=oynat(a,b,n),k=c;
-// Tek tek parlayan sözler, tahtada gezen cila, gökkuşağında akan ışık, dalga tepesinde köpük.
-float isik=.6*pow(max(0.,sin(T*.9+e.y*91.)),30.);
-if(n>2.5){float h=dalga(a.x,b.x);k=mix(c*(.62+.5*smoothstep(-.6,.6,h)),vec3(.86,.98,1.),smoothstep(.22,.62,h)*(.25+.65*fract(e.y*7.7)));}
-else if(n>1.5)isik+=.55*pow(.5+.5*sin(b.x*9.-T*1.3),6.);
-else if(n>.5)isik+=.5*M;
-else isik+=.75*pow(.5+.5*sin(a.y*2.3+a.x*1.6-T*1.1),14.);
+void main(){float n=floor(e.x*.5),gc=e.x-n*2.,g=clamp(R*1.45-gc*.45,0.,1.);g=g*g*(3.-2.*g);vec3 q=oynat(a,b,n);
+// Tek tek parlayan sözler. Halkalar, rüzgâr ve pandanın kenarı Rude'un o anki renginde ışır.
+float isik=.35*pow(max(0.,sin(T*.9+e.y*91.)),30.),gor=1.;vec3 k=c;
+if(n<.5){k=mix(mix(O,P,b.y),Y,.3+.5*fract(e.y*5.3))*1.2;isik+=.7*pow(.5+.5*sin(atan(a.y,a.x)*2.+T*.8+b.x*2.),6.);}
+else if(n<1.5){k=mix(Y,vec3(1.),.25);gor=smoothstep(1.25,.5,length(q.xy));}
+else if(n<7.5)k+=mix(O,Y,.35)*b.x;
+else if(n>8.5){k=mix(c,O*dot(c,vec3(.4)),.16);isik+=.35*pow(.5+.5*sin(a.x*2.8-a.y*3.5-T*.7),10.);}
 float u=e.y*6.2832,z=fract(e.y*57.31)*2.-1.,m=sqrt(1.-z*z);vec3 kure=vec3(m*cos(u+T*.3),z,m*sin(u+T*.3))*(.5+.02*U)+vec3(l.xy,0.);
 q=mix(kure,q,smoothstep(0.,.8,g));float p=1./(1.-q.z*.16);gl_Position=vec4(q.xy*p/1.6,-q.z*.4,1.);
 vec3 r=mix(mix(O,P,fract(e.y*13.7)),Y,.5+.5*z);
-r*=.5+.55*smoothstep(-.6,.6,dot(kure,vec3(-.62,.78,.5)));v=vec4(mix(r,k,smoothstep(.25,.85,g))*(1.+isik*g),e.z*smoothstep(0.,.1,R-.02-.3*fract(e.y*31.7))*mix(.2+.6*smoothstep(-.1,.45,kure.z),1.,g));w=l.zw;}`;
-function* takaOr(soz) {
+r*=.5+.55*smoothstep(-.6,.6,dot(kure,vec3(-.62,.78,.5)));v=vec4(mix(r,k,smoothstep(.25,.85,g))*(1.+isik*g),e.z*smoothstep(0.,.1,R-.02-.3*fract(e.y*31.7))*mix(.2+.6*smoothstep(-.1,.45,kure.z),gor,g));w=l.zw;}`;
+function* pandaOr(soz) {
   let tohum = 11, parca = 0, torba = [];
   const rs = () => (tohum = tohum * 16807 % 2147483647) / 2147483647, ar = (a, b) => a + (b - a) * rs();
   const kar = (a, b, k) => { k = Math.min(1, Math.max(0, k)); return a.map((x, i) => x + (b[i] - x) * k); };
   const yum = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
-  const ucgen = [], yazi = [], C = Math.cos(-.6), S = Math.sin(-.6);
-  const ekranda = p => parca < 2 ? [p[0] * C - p[1] * S, p[0] * S + p[1] * C] : p;
-  const ort = (gec, ...k) => k.forEach(([a, b]) => ucgen.push(...a, ...b, gec + parca * 2, 0, 0));
+  const topla = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], ic = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const car = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], bir = a => { const u = Math.hypot(...a) || 1; return a.map(x => x / u); };
+  const uzak = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const ucgen = [], yazi = [], ISIK = bir([-.5, .72, .62]);
+  const ort = (gec, ...k) => k.forEach(([a, renk, kn = 0]) => ucgen.push(...a, ...renk, gec + parca * 2, kn, 0));
   function cek(enUzun) {
     if (torba.length < soz.length / 2) torba.push(...soz.map((_, i) => [rs(), i]).sort((a, b) => a[0] - b[0]).map(a => a[1]));
     const i = torba.findIndex(k => soz[k][4] <= enUzun);
     return i < 0 ? soz.reduce((e, s, k) => s[4] < soz[e][4] ? k : e, 0) : torba.splice(i, 1)[0];
   }
-  // f(x, y): söz boyunca x (0-1), enine y kadar ötedeki [yer, ölçü, renk]. Söz ekranda hep soldan sağa okunur.
-  function ser(f, k, h, gc, al = 1, n = 1) {
-    const [u0, u1, v0, v1, oran] = soz[k], w = oran * h, r = rs(), o = ekranda(f(.5, 0)[0]), ox = ekranda(f(.6, 0)[0]), oy = ekranda(f(.5, h / 4)[0]);
-    const X = ox[0] - o[0], Y = ox[1] - o[1], sx = X < 0 ? -1 : 1, sy = sx * (X * (oy[1] - o[1]) - Y * (oy[0] - o[0]) < 0 ? -1 : 1), kose = [];
+  // f(x, y): söz boyunca x (0-1), enine y kadar ötedeki yer. Söz ekranda hep soldan sağa okunur.
+  function ser(f, k, h, renk, gc, al = 1, n = 1, olcu = [0, 0, 0]) {
+    const [u0, u1, v0, v1, oran] = soz[k], w = oran * h, r = rs(), o = f(.5, 0), ox = topla(f(.6, 0), o, -1), oy = topla(f(.5, h / 4), o, -1);
+    const sx = ox[0] < 0 ? -1 : 1, sy = sx * (ox[0] * oy[1] - ox[1] * oy[0] < 0 ? -1 : 1), kose = [];
     for (let i = 0; i <= n; i++) for (let j = 0; j < 2; j++) {
-      const x = i / n, [p, q, c] = f(sx > 0 ? x : 1 - x, (j - .5) * h * sy);
-      kose.push([...p, ...q, ...c, gc + parca * 2, r, al, (x - .5) * w, (j - .5) * h, u0 + (u1 - u0) * x, v1 + (v0 - v1) * j]);
+      const x = i / n;
+      kose.push([...f(sx > 0 ? x : 1 - x, (j - .5) * h * sy), ...olcu, ...renk, gc + parca * 2, r, al, (x - .5) * w, (j - .5) * h, u0 + (u1 - u0) * x, v1 + (v0 - v1) * j]);
     }
     for (let i = 0; i < n; i++) for (const m of [0, 2, 1, 2, 3, 1]) yazi.push(...kose[i * 2 + m]);
   }
-  // Bir çizgi boyunca art arda sözler.
-  function cizgi(yol, uz, h, renk, z, gc = .5, al = 1) {
-    for (let t = 0; t < 1;) {
-      const k = cek(Math.max(3.2, (1 - t) * uz / h)), w = soz[k][4] * h / uz, t0 = Math.min(t, Math.max(0, 1 - w));
-      ser((x, y) => {
-        const q = Math.min(1, t0 + w * x), [px, py] = yol(q), [ax, ay] = yol(Math.max(0, q - .004)), [bx, by] = yol(Math.min(1, q + .004)), u = Math.hypot(bx - ax, by - ay) || 1;
-        return [[px - (by - ay) / u * y, py + (bx - ax) / u * y, z(px, py)], [q, 0, 0], renk.map(c => c * (.92 + .16 * ((t * 7) % 1)))];
-      }, k, h, gc, al, 2);
-      t += w * .97;
+  // Pürüzlü desen: bulut, orman ve deniz için.
+  const nk = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const pur = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = yum(0, 1, x - i), g = yum(0, 1, y - j); return (nk(i, j) * (1 - f) + nk(i + 1, j) * f) * (1 - g) + (nk(i, j + 1) * (1 - f) + nk(i + 1, j + 1) * f) * g; };
+  const bulut = (x, y) => .55 * pur(x, y) + .3 * pur(x * 2.1, y * 2.1) + .15 * pur(x * 4.3, y * 4.3);
+
+  // Manzara: Rude'un küresi kadar, halkaların içinde. x, y: -1 ile 1 arası.
+  parca = 9;
+  const CAP = 1.21, DIP = -.84;
+  // Küre gibi durur: ışık sol üstten gelir, kenar koyulaşır.
+  const golge = (x, y) => { const r = Math.min(1, Math.hypot(x, y)), z = Math.sqrt(1 - r * r * .98); return (.5 + .72 * Math.max(0, -.4 * x + .5 * y + .77 * z)) * (.45 + .55 * yum(0, .5, z)); };
+  const manzara = (x, y) => {
+    const kivrim = .6 - .05 * x * x, n = bulut(x * 5 + 9, y * 5 + 3);
+    if (y > kivrim) {
+      const b = yum(.36, .6, bulut(x * 6 + 20, y * 9)) * yum(.3, .16, y - kivrim) + yum(.05, 0, y - kivrim) * .5;
+      return kar(kar([.42, .62, 1], [.12, .28, .86], (y - kivrim) * 2.6), [1, 1, 1], b);
+    }
+    let c = kar([.015, .07, .62], [.12, .32, .95], yum(-.5, 1, y + .25 * n));
+    c = kar(c, [.45, .65, 1], .6 * yum(.1, 0, kivrim - y));
+    // Ada: orman, kumsal, lagün ve resifte kırılan köpük.
+    const e = (mx, my, rx, ry) => Math.hypot((x - mx) / rx, (y - my - .1 * (x - mx)) / ry) + .1 * (n - .5), ada = e(-.72, -.4, .66, .25), lagun = e(-.6, -.48, .92, .41);
+    c = kar(c, [.1, .5, .95], yum(1.16, 1, lagun));
+    c = kar(c, kar([.22, .78, .92], [.62, .93, .95], yum(.35, .65, n)), yum(1.02, .95, lagun));
+    c = kar(c, [1, 1, 1], .95 * yum(.05, .015, Math.abs(lagun - 1)));
+    c = kar(c, [1, .93, .74], yum(1.12, 1.04, ada));
+    c = kar(c, kar([.02, .26, .12], [.3, .6, .2], yum(.35, .7, bulut(x * 14, y * 22))), yum(1.03, .97, ada));
+    return c;
+  };
+  const HALKA = 44;
+  for (let i = 0; i < HALKA; i++) for (let j = 0; j < 72; j++) {
+    const k = (i, j) => { const r = i / HALKA, q = j / 72 * 6.2832, x = r * Math.cos(q), y = r * Math.sin(q); return [[x * CAP, y * CAP, DIP - .02], manzara(x, y).map(c => c * .62 * golge(x, y))]; };
+    ort(.1 + .3 * i / HALKA, k(i, j), k(i + 1, j), k(i, j + 1), k(i + 1, j), k(i + 1, j + 1), k(i, j + 1));
+  }
+  for (let i = 0; i < 4200; i++) {
+    if (i % 40 === 0) yield;
+    const r = Math.sqrt(rs()) * 1.005, q = rs() * 6.2832, x = r * Math.cos(q), y = r * Math.sin(q), h = ar(.0145, .0195), k = cek(9), w = soz[k][4] * h, eg = .06 * x + .25 * (bulut(x * 3, y * 3) - .5);
+    const c = manzara(x, y).map(v => v * ar(.74, 1.08) * golge(x, y));
+    ser((X, Y) => [x * CAP + (X - .5) * w, y * CAP + (X - .5) * w * eg + Y, DIP + .01 * i / 4200], k, h, c, .1 + .5 * rs(), r > .97 ? .55 : .95);
+  }
+  // Halkalar: Rude'un üç yörünge çizgisi, bu kez sözlerden.
+  parca = 0;
+  for (let h0 = 0; h0 < 3; h0++) for (let kat = 0; kat < 3; kat++) for (let q = 0; q < 6.28;) {
+    const h = ar(.0125, .0175), k = cek(9), R = 1.2 + .035 * h0 + ar(-.007, .007), w = soz[k][4] * h / R, q0 = q;
+    ser((X, Y) => { const a = q0 + w * X; return [Math.cos(a) * (R + Y), Math.sin(a) * (R + Y), -.72]; }, k, h, [1, 1, 1], .1 + .4 * rs(), 1, 2, [h0, [.1, .5, .9][h0], 0]);
+    q += w * ar(.9, 1.1);
+  }
+  yield;
+  // Rüzgâr: yanından yukarı akan ince çizgiler, düşüşü bunlar anlatır.
+  parca = 1;
+  for (let i = 0; i < 110; i++) {
+    const x = ar(-1.05, 1.05), faz = rs(), z = rs() < .3 ? .6 : -.6, say = 1 + Math.floor(rs() * 4);
+    let y = 0;
+    for (let j = 0; j < say; j++) { const h = ar(.0115, .017), k = cek(9), w = soz[k][4] * h, y0 = y; ser((X, Y) => [Y, y0 + X * w, 0], k, h, [1, 1, 1], .5, .85, 1, [x, faz, z]); y += w; }
+  }
+
+  // Bir uzuv: yol boyunca kalınlığı değişen, kesiti yassılaşabilen tüp. renk(t, aci, yer, yön) düz rengi verir.
+  const bez = (a, b, c) => t => a.map((x, i) => x * (1 - t) ** 2 + 2 * b[i] * t * (1 - t) + c[i] * t * t);
+  function* tup(yol, rx, ry, renk, { ip = [0, 0, 1], say, h = .0125, tuy = 0, gec = .4, enine = 0, N = 22, M = 18, isi = 1 }) {
+    const cer = t => { const d = bir(topla(yol(Math.min(1, t + .01)), yol(Math.max(0, t - .01)), -1)), x = bir(topla(ip, d, -ic(ip, d))); return [x, car(d, x)]; };
+    const nok = (t, a, y = 0) => { t = Math.min(1, Math.max(0, t)); const [X, Y] = cer(t), p = topla(topla(yol(t), X, Math.cos(a) * rx(t)), Y, Math.sin(a) * ry(t)); return y ? topla(p, yon(t, a), y) : p; };
+    const yon = (t, a) => { t = Math.min(.985, Math.max(.015, t)); const n = bir(car(topla(nok(t + .012, a), nok(t - .012, a), -1), topla(nok(t, a + .06), nok(t, a - .06), -1))); return ic(n, topla(nok(t, a), yol(t), -1)) < 0 ? n.map(x => -x) : n; };
+    const boya = (t, a) => { const p = nok(t, a), n = yon(t, a), l = Math.max(0, ic(n, ISIK)); return renk(t, a, p, n).map(x => x * (.4 + .68 * l) + .07 * l ** 12); };
+    // Kenara ve alta Rude'un ışığı vurur, siyah kürk karanlıkta böyle seçilir.
+    const kenar = (t, a) => { const n = yon(t, a), r = renk(t, a, nok(t, a), n); return isi * (r[0] > .6 ? .5 : 1.1) * (.62 * (1 - Math.max(0, n[2])) ** 1.7 * (.55 + .45 * Math.abs(n[1])) + .16 * Math.max(0, -n[1])); };
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) {
+      const k = (i, j) => { const t = i / N, a = j / M * 6.2832; return [nok(t, a, -.006), boya(t, a).map(x => x * .72), kenar(t, a)]; };
+      ort(gec, k(i, j), k(i + 1, j), k(i, j + 1), k(i + 1, j), k(i + 1, j + 1), k(i, j + 1));
+    }
+    let boy = 0, enk = 0;
+    for (let i = 0; i < 16; i++) { boy += uzak(yol(i / 16), yol((i + 1) / 16)); enk = Math.max(enk, rx(i / 16) + ry(i / 16)); }
+    for (let i = 0; i < say; i++) {
+      if (i % 30 === 0) yield;
+      const t = rs(), a = rs() * 6.2832, n = yon(t, a);
+      if (rs() > (rx(t) + ry(t)) / enk + .12 || n[2] < -.3) continue;
+      const hh = h * ar(.85, 1.2), k = cek(tuy ? 5.5 : 7), w = soz[k][4] * hh, on = i / say, p = nok(t, a, .003 + .005 * on), c = boya(tuy ? Math.min(1, t + w * .55 / boy) : t, a).map(x => x * (.82 + .3 * on) * ar(.86, 1.14));
+      // Kumaşta söz yüzeye yatar, kürkte ucu rüzgârda kalkar.
+      const olcu = [kenar(t, a) * ar(.8, 1.3), 0, 0], dt = bir(topla(nok(t + .015, a), nok(t - .015, a), -1)), da = bir(car(n, dt)), yn = enine ? da : dt, dik = enine ? dt : da;
+      if (tuy) { const u = bir(topla(topla(yn, n, tuy * ar(.3, 1)), [0, .25, 0])), d = bir(car(n, u)); ser((X, Y) => topla(topla(p, u, X * w), d, Y), k, hh, c, gec * .6 + .3 * rs(), 1, 1, olcu); }
+      else ser((X, Y) => { const s = (X - .5) * w, q = enine ? nok(t, a + s / Math.max(.02, (rx(t) + ry(t)) / 2), .004 + .005 * on) : nok(t + s / boy, a, .004 + .005 * on); return topla(q, dik, Y); }, k, hh, c, gec * .6 + .3 * rs(), 1, 2, olcu);
+    }
+  }
+  const yuvar = (R, us = .5) => t => R * Math.pow(Math.max(.0004, 1 - (2 * t - 1) ** 2), us);
+  // Uçları yuvarlak kol, bacak.
+  const uzuv = (a, b, us = .16) => t => (a + (b - a) * t) * Math.pow(Math.max(.002, 1 - Math.abs(2 * t - 1) ** 7), us * 3);
+  const SIYAH = [.085, .085, .11], BEYAZ = [1, .98, .95], PEMBE = [.95, .5, .52];
+  const K = { tuy: .42, h: .0115 };
+
+  // Gövde: göğüs bize dönük, kalça geride. Omuzlardan geçen siyah kuşak, beyaz göbek ve sırt.
+  parca = 2;
+  const gyol = bez([.08, -.04, .16], [.42, .05, 0], [.8, .08, -.28]);
+  yield* tup(gyol, t => .3 * yuvar(1, .42)(t * .95 + .025) * (.92 + .16 * t), t => .29 * yuvar(1, .42)(t * .95 + .025) * (.92 + .16 * t), (t, a, p) => kar(SIYAH, BEYAZ, yum(.36, .42, t + .03 * Math.sin(a * 3))), { ...K, say: 2900, gec: .45, N: 26, M: 26 });
+  yield* tup(t => [1.04 + .09 * t, .17 + .05 * t, -.42 - .06 * t], yuvar(.075, .5), yuvar(.075, .5), () => BEYAZ, { ...K, say: 260, gec: .5, tuy: .6 });
+
+  // Pati yastıkları: bir büyük, dört küçük kabarık yuvar.
+  function* yastik(m, one, sag, b) {
+    const yuk = bir(car(one, sag)), Y = yuk[1] < 0 ? yuk.map(x => -x) : yuk, yn = parca === 5 ? -1 : 1;
+    for (const [x, y, rx, ry] of [[0, -.036, .06, .043], [-.075, .036, .02, .025], [-.027, .062, .021, .027], [.027, .062, .021, .027], [.075, .036, .02, .025]]) {
+      const o = topla(topla(m, sag, x * b), Y, y * b * yn - .0 * b);
+      yield* tup(t => topla(o, one, -.022 + .044 * t - Math.abs(x) * .22), yuvar(rx * b), yuvar(ry * b), () => PEMBE, { say: rx > .03 ? 380 : 140, h: .0065, isi: .3, gec: .68, ip: sag, N: 10, M: 16 });
     }
   }
 
-  // Tahta: burnu yukarıda, kuyruğu denizde.
-  const BOY = 1.3, en = t => .4 * Math.pow(Math.max(0, 1 - Math.abs(t) ** (t > 0 ? 2.3 : 3.2)), t > 0 ? .6 : .55);
-  const kub = (x, y) => { const s = x / Math.max(.02, en(y / BOY)); return .1 * Math.sqrt(Math.max(0, 1 - s * s * .96)); };
-  const KIRMIZI = [.9, .035, .04], ALEV = [1, .3, .12], BORDO = [.36, 0, .03], KREM = [1, .9, .72], ALTIN = [1, .72, .25], AKCA = [.93, .62, .3], METAL = [.86, .9, .96], GECE = [.1, .05, .07];
-  // Gövde: iki boynuzlu gitar, tahtanın alt yarısına oyulmuş durur.
-  const YARIM = [[.055, -.3], [.09, -.27], [.125, -.16], [.185, -.1], [.235, -.17], [.235, -.29], [.205, -.42], [.225, -.55], [.285, -.68], [.285, -.8], [.2, -.92], [.08, -.965]];
-  const CEVRE = [...YARIM, ...YARIM.map(([x, y]) => [-x, y + (y > -.35 ? .035 : 0)]).reverse()];
-  const govde = t => {
-    const n = CEVRE.length, x = (t % 1) * n, i = Math.floor(x), f = x - i, [a, b, c, e] = [-1, 0, 1, 2].map(k => CEVRE[(i + k + n) % n]);
-    return [0, 1].map(k => .5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - e[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + e[k]) * f ** 3));
-  };
-  const G = Array.from({ length: 72 }, (_, i) => govde(i / 72));
-  const icinde = (x, y) => { let k = false; for (let i = 0, j = 71; i < 72; j = i++) if (G[i][1] > y !== G[j][1] > y && x < (G[j][0] - G[i][0]) * (y - G[i][1]) / (G[j][1] - G[i][1]) + G[i][0]) k = !k; return k; };
-  for (let i = 0; i < 40; i++) for (let j = 0; j < 8; j++) {
-    const k = (i, j) => { const y = (i / 20 - 1) * BOY, x = (j / 4 - 1) * en(y / BOY) * .97; return [[x, y, kub(x, y) - .03], [0, 0, 0]]; };
-    ort(.25, k(i, j), k(i, j + 1), k(i + 1, j), k(i, j + 1), k(i + 1, j + 1), k(i + 1, j));
+  // Bacaklar: tombul, dizden yukarı kıvrılır, tabanda pembe yastıklar.
+  function* bacak(a, b, c, d, buyuk) {
+    yield* tup(bez(a, b, c), uzuv(.175 * buyuk, .14 * buyuk), uzuv(.175 * buyuk, .14 * buyuk), () => SIYAH, { ...K, say: 1000, gec: .5 });
+    yield* tup(t => kar(c, d, t), uzuv(.145 * buyuk, .118 * buyuk), uzuv(.145 * buyuk, .118 * buyuk), () => SIYAH, { ...K, say: 800, gec: .55 });
+    const one = bir([.1, .35, .93]), orta = topla(d, [0, .06, 0]), sag = bir(car([0, 1, 0], one));
+    yield* tup(t => topla(orta, one, -.09 + .2 * t), yuvar(.125 * buyuk, .4), yuvar(.14 * buyuk, .4), () => SIYAH, { ...K, tuy: .2, say: 700, gec: .62, ip: [0, 1, 0] });
+    yield* yastik(topla(orta, one, .1), one, sag, buyuk);
   }
-  for (let i = 0; i < 5400; i++) {
-    if (i % 60 === 0) yield;
-    const ust = i / 5400, y = ar(-.985, .97) * BOY, g = en(y / BOY), x = ar(-.97, .97) * g;
-    if (rs() > g / .43 + .06) continue;
-    const h = ar(.0135, .0185), k = cek(9), w = soz[k][4] * h, s = x / g, ic = icinde(x, y), r = rs();
-    if (Math.abs(y) + w / 2 > BOY * .985) continue;
-    let c = kar(KIRMIZI, ALEV, .75 * yum(.1, -.85, s) * yum(-1.2, .6, y) + .2 * r);
-    c = kar(c, BORDO, .62 * yum(.35, 1, s) + .12 * r);
-    if (ic) c = kar(kar(ALTIN, [.95, .3, .05], yum(.05, .22, Math.abs(x)) * .9 + .15 * r), BORDO, .55 * yum(.17, .3, Math.hypot(x, (y + .58) * .62)));
-    c = c.map(q => q * (.72 + .5 * ust) * ar(.85, 1.15));
-    ser((X, Y) => { const yy = y + (X - .5) * w, xx = Math.max(-1, Math.min(1, s)) * en(yy / BOY) * .985 + Y; return [[xx, yy, kub(xx, yy) + .004 + .006 * ust], [0, 0, 0], c]; }, k, h, .2 + .5 * rs());
-  }
-  // Tahtanın kenarı ve gövdenin çevresi krem sözlerle çizilir.
-  for (const s of [-1, 1]) for (const [ic, h, c] of [[1, .021, KREM], [.955, .015, KREM], [.9, .012, ALEV]]) { yield; cizgi(t => { const y = -Math.cos(t * 3.1416); return [s * en(y) * ic, y * BOY]; }, 2.75, h, c, (x, y) => kub(x, y) + .014, .6); }
-  for (const h of [.019, .014]) cizgi(t => { const [x, y] = govde(t); return h > .015 ? [x, y] : [x * .94, -.55 + (y + .55) * .955]; }, 2.75, h, KREM, (x, y) => kub(x, y) + .016, .7);
-  // Dikdörtgen parça: [x, y] ortası, yarım eni ve boyu. Sözler boyuna ya da enine dizilir.
-  function* kutu(x, y, gx, gy, z, renk, enine, h = .013, kat = 2.6) {
-    const K = (i, j) => [[x + gx * i * .97, y + gy * j * .99, z - .012], [0, 0, 0]];
-    ort(.6, K(-1, -1), K(1, -1), K(-1, 1), K(1, -1), K(1, 1), K(-1, 1));
-    const L = enine ? gx : gy, W = enine ? gy : gx, say = Math.max(3, Math.round(4 * L * W / (h * h * 5) * kat));
-    for (let i = 0; i < say; i++) {
-      if (i % 60 === 0) yield;
-      const hh = h * ar(.9, 1.15), k = cek(Math.max(3.2, 2 * L / hh)), w = Math.min(2 * L, soz[k][4] * hh), a = ar(-L + w / 2, L - w / 2), b = ar(-W + hh * .3, W - hh * .3), p = .72 + .45 * i / say, c = renk(b / W, a / L).map(q => q * p * ar(.88, 1.12));
-      ser((X, Y) => { const u = a + (X - .5) * w, v = b + Y; return [enine ? [x + u, y + v, z + .004 * i / say] : [x + v, y + u, z + .004 * i / say], [0, 0, 0], c]; }, k, hh, .5 + .4 * rs());
-    }
-  }
-  // Sap, perdeler, burguluk, manyetikler, köprü ve düğmeler.
-  const Z = .125, SAP = [-.33, .83], KOPRU = -.68, ESIK = .84;
-  yield* kutu(0, (SAP[0] + SAP[1]) / 2, .058, (SAP[1] - SAP[0]) / 2, Z, b => kar(AKCA, [.45, .2, .06], .75 * yum(.1, 1, b)), false);
-  for (let i = 1; i < 20; i++) { const y = ESIK - (ESIK - KOPRU) * (1 - 2 ** (-i / 12)); if (y > SAP[0] + .02) cizgi(t => [-.056 + .112 * t, y], .112, .0125, METAL, () => Z + .009, .8); }
-  for (const i of [3, 5, 7, 9, 12, 15]) { const y = ESIK - (ESIK - KOPRU) * (1 - 2 ** (-(i - .5) / 12)); yield* kutu(0, y, .021, .011, Z + .008, () => [1, .97, .9], true, .011, 3); }
-  yield* kutu(0, .95, .078, .115, Z, (b, a) => kar(GECE, [.42, .12, .1], .5 + .4 * a), false);
-  for (const s of [-1, 1]) { cizgi(t => [s * (.062 + .02 * Math.sin(t * 3.14)), .83 + .235 * t], .24, .014, KREM, () => Z + .012, .8); for (let i = 0; i < 3; i++) yield* kutu(s * .108, .885 + i * .066, .026, .016, Z, () => ALTIN, true, .0125, 4); }
-  for (const y of [-.42, -.56]) { yield* kutu(0, y, .098, .04, Z - .006, b => kar(KREM, [.75, .6, .4], .5 * Math.abs(b)), true); cizgi(t => [-.085 + .17 * t, y], .17, .011, [.35, .2, .15], () => Z + .004, .8); }
-  yield* kutu(0, KOPRU, .1, .02, Z, () => METAL, true); yield* kutu(0, -.765, .085, .016, Z, () => ALTIN, true);
-  for (const [x, y] of [[.17, -.6], [.2, -.7], [.13, -.79]]) for (const [r, h, c] of [[.026, .013, ALTIN], [.014, .012, KREM], [.004, .012, ALTIN]]) cizgi(t => [x + r * Math.cos(-t * 6.2832), y + r * Math.sin(-t * 6.2832)], r * 6.2832, h, c, () => Z - .004, .8);
-  // Altı tel: her biri ince bir söz dizisi.
-  parca = 1;
-  for (let i = 0; i < 6; i++) {
-    yield;
-    const x = (i - 2.5) / 2.5, uz = 1.53, h = .0098 + .0009 * (5 - i);
-    for (let t = 0; t < .985;) {
-      const k = cek(9), w = soz[k][4] * h / uz, t0 = Math.min(t, 1 - w);
-      ser((X, Y) => { const q = t0 + w * X; return [[x * (.062 - .02 * q) + Y, KOPRU + (ESIK - KOPRU) * q, Z + .02], [q, i, 0], kar([1, 1, 1], [1, .85, .55], i < 3 ? .7 : .1)]; }, k, h, .85, 1, 3);
-      t += w;
-    }
-  }
-  // Gökkuşağı: yedi renk, sözler yay boyunca akar.
-  parca = 2;
-  const RENK = [[1, .1, .12], [1, .42, .06], [1, .82, .12], [.2, .85, .3], [.1, .68, 1], [.22, .3, 1], [.66, .2, .95]];
-  for (let b = 0; b < 7; b++) for (let i = 0; i < 520; i++) {
-    if (i % 60 === 0) yield;
-    const r0 = 1.5 - b * .066 + ar(-.03, .03), h = ar(.015, .02), k = cek(9), w = soz[k][4] * h / r0, a = ar(0, 1 - w / 3.1416), p = (.6 + .5 * i / 520) * ar(.85, 1.15);
-    const uc = Math.min(1, .25 + 3 * Math.min(a, 1 - a)), c = kar(RENK[b], [1, 1, 1], .1 * rs()).map(q => q * p);
-    ser((X, Y) => { const q = 3.1416 * (1 - a) - w * X, r = r0 + Y; return [[r * Math.cos(q), -.58 + r * Math.sin(q), -.5 + .01 * i / 520], [q, b, 0], c]; }, k, h, .1 + .5 * a + .2 * rs(), uc);
-  }
-  // Deniz: arkadan öne gelen yüzey. s: 0 ufuk, 1 en yakın.
+  parca = 7; yield* bacak([.6, .12, -.28], [.62, .22, -.48], [.64, .34, -.55], [.56, .52, -.52], .88);
+  parca = 6; yield* bacak([.74, .02, -.2], [.96, -.05, -.14], [1.1, .08, -.16], [1.13, .32, -.18], 1);
+
+  // Kollar: biri baş parmağını kaldırır, öteki bize uzanır.
+  parca = 4;
+  yield* tup(bez([.16, .07, .08], [-.3, -.04, .3], [-.68, .1, .3]), uzuv(.155, .112), uzuv(.155, .112), () => SIYAH, { ...K, say: 1500, gec: .55 });
+  yield* tup(bez([-.64, .09, .3], [-.76, .12, .3], [-.92, .14, .31]), yuvar(.122, .36), yuvar(.115, .36), () => SIYAH, { ...K, say: 700, gec: .6 });
+  yield* tup(bez([-.775, .17, .33], [-.765, .28, .34], [-.785, .36, .335]), uzuv(.055, .046), uzuv(.055, .046), () => SIYAH, { say: 300, tuy: .3, gec: .65, h: .0105 });
+  for (let i = 0; i < 4; i++) yield* tup(bez([-.9, .195 - i * .048, .3], [-.925, .195 - i * .048, .4], [-.82, .19 - i * .048, .425]), uzuv(.032, .03), uzuv(.032, .03), () => [.13, .13, .16], { say: 120, tuy: .2, gec: .65, h: .0095, N: 10, M: 10 });
+  parca = 5;
+  yield* tup(bez([.3, 0, .1], [.5, -.12, .3], [.41, -.48, .47]), uzuv(.165, .118), uzuv(.165, .118), () => SIYAH, { ...K, say: 1500, gec: .55 });
+  const AVUC = [.39, -.56, .52];
+  yield* tup(t => [AVUC[0], AVUC[1], AVUC[2] - .1 + .2 * t], yuvar(.13, .42), yuvar(.125, .42), () => SIYAH, { ...K, tuy: .2, say: 700, gec: .62, ip: [1, 0, 0] });
+  yield* yastik([AVUC[0], AVUC[1], AVUC[2] + .09], bir([0, -.12, 1]), [-1, 0, 0], .95);
+
+  // Baş: kürk burundan dışa doğru yatar. Gözlerin çevresi siyah, eğik damla.
   parca = 3;
-  const deniz = s => [-.47 - .8 * s ** 1.15, -.42 + 1.05 * s], sinir = s => 1.42 * Math.sqrt(1 - s ** 2.4 * .93);
-  for (let i = 0; i < 26; i++) for (let j = 0; j < 30; j++) {
-    const k = (i, j) => { const s = i / 26, [y, z] = deniz(s); return [[(j / 15 - 1) * sinir(s) * .96, y - .02, z - .03], [s, 0, 0]]; };
-    ort(.3, k(i, j), k(i, j + 1), k(i + 1, j), k(i, j + 1), k(i + 1, j + 1), k(i + 1, j));
+  const B = [-.03, .19, .4], EN = .325, BOY = .275, yuzde = p => [(p[0] - B[0]) / EN, (p[1] - B[1]) / BOY];
+  const leke = (x, y) => { const s = Math.abs(x) - .39, r = y - .08, c = Math.cos(.72), q = Math.sin(.72); return Math.hypot((s * c + r * q) / .25, (s * q - r * c - .05) / .35); };
+  for (const s of [-1, 1]) {
+    yield* tup(t => [B[0] + s * .245, B[1] + .225, B[2] - .07 + .11 * t - .05], yuvar(.108, .5), yuvar(.108, .5), (t, a, p, n) => n[2] > .72 ? [.17, .15, .18] : SIYAH, { say: 520, tuy: .7, gec: .6, h: .0115, ip: [1, 0, 0] });
   }
-  for (let i = 0; i < 5800; i++) {
-    if (i % 60 === 0) yield;
-    const s = Math.min(1, rs() ** .9), g = sinir(s), h = ar(.0135, .0185) * (.85 + .3 * s), k = cek(9), w = soz[k][4] * h, x = ar(-1, 1) * g, ust = i / 5800, [y, z] = deniz(s);
-    const c = kar(kar([.01, .13, .42], [.0, .5, .68], yum(0, .75, s)), [.1, .82, .74], .55 * rs() * s + .1).map(q => q * (.7 + .5 * ust) * ar(.82, 1.18));
-    ser((X, Y) => [[x + (X - .5) * w, y + Y, z + .004 * ust], [s, 0, 0], c], k, h, .1 + .6 * rs(), Math.min(1, (g - Math.abs(x)) * 7 + .15));
+  yield* tup(t => [B[0], B[1], B[2] + .24 - .47 * t], yuvar(EN, .5), yuvar(BOY, .5), (t, a, p, n) => {
+    const [x, y] = yuzde(p), l = n[2] > 0 ? leke(x, y) : 9;
+    let c = kar(BEYAZ, [.72, .7, .74], .45 * yum(.1, -.9, y));
+    c = kar(c, [1, .62, .6], .42 * yum(.2, .05, Math.hypot(Math.abs(x) - .62, y + .34)));
+    return kar(c, SIYAH, yum(1.08, .92, l));
+  }, { say: 4300, tuy: .32, gec: .55, h: .0102, ip: [1, 0, 0], N: 30, M: 40 });
+  // Ağız çevresi, burun, gülümseme.
+  yield* tup(t => [B[0], B[1] - .095, B[2] + .315 - .2 * t], yuvar(.128, .5), yuvar(.092, .5), () => [1, .98, .95], { say: 620, tuy: .3, gec: .6, h: .0105, ip: [1, 0, 0] });
+  yield* tup(t => [B[0], B[1] - .045, B[2] + .345 - .09 * t], yuvar(.058, .4), yuvar(.038, .4), (t, a, p, n) => n[1] > .5 && n[2] > .3 ? [.42, .42, .5] : [.05, .045, .06], { say: 300, gec: .65, h: .0085, ip: [1, 0, 0], N: 12, M: 16, isi: .06 });
+  const cizgi = (yol, uz, h, renk, olcu) => { for (let t = 0; t < 1;) { const k = cek(Math.max(3.2, (1 - t) * uz / h)), w = soz[k][4] * h / uz, t0 = Math.min(t, Math.max(0, 1 - w)); ser((X, Y) => { const q = Math.min(1, t0 + w * X), p = yol(q), d = topla(yol(Math.min(1, q + .02)), yol(Math.max(0, q - .02)), -1), u = Math.hypot(d[0], d[1]) || 1; return [p[0] - d[1] / u * Y, p[1] + d[0] / u * Y, p[2]]; }, k, h, renk, .7, 1, 3, olcu); t += w * .95; } };
+  for (const kat of [0, .007]) for (const s of [-1, 1]) cizgi(t => [B[0] + s * .088 * t, B[1] - .108 - .042 * Math.sin(t * 2.5) + kat + (t > .85 ? (t - .85) * .06 : 0), B[2] + .325 - .05 * t * t], .1, .0125, [.1, .05, .06]);
+  // Açık ağız: gülerken görünen dil.
+  for (let i = 0; i < 90; i++) { const u = ar(-1, 1), v = rs(), h = .0085, k = cek(4), w = soz[k][4] * h, x = u * .04, y = B[1] - .15 - .034 * v * Math.sqrt(1 - u * u); ser((X, Y) => [B[0] + x + (X - .5) * w * .7, y + Y, B[2] + .318], k, h, v > .45 ? [.95, .36, .4] : [.35, .05, .09], .7); }
+  // Gözler: parlak kahverengi, ikişer ışık.
+  parca = 8;
+  for (const s of [-1, 1]) {
+    const gx = B[0] + s * .12, gy = B[1] + .03, gz = B[2] + .236;
+    for (const [n, r0, r1, dx, dy, z, h, c] of [[120, 0, .047, 0, 0, 0, .0095, [.1, .045, .03]], [46, .037, .045, 0, -.007, .003, .0085, [.24, .11, .05]], [90, 0, .034, 0, 0, .006, .009, [.012, .008, .012]], [44, 0, .0155, -.015, .018, .01, .008, [1, 1, 1]], [16, 0, .007, .016, -.017, .01, .007, [.8, .9, 1]]])
+      for (let i = 0; i < n; i++) { const q = rs() * 6.2832, r = r0 + (r1 - r0) * Math.sqrt(rs()), k = cek(3.2), w = Math.min(soz[k][4] * h, r1 * 1.1), x = gx + dx + r * Math.cos(q) * .8, y = gy + dy + r * Math.sin(q); ser((X, Y) => [x + (X - .5) * w, y + Y, gz + z], k, h, c.map(v => v * ar(.85, 1.1)), .75, 1, 1, [0, gy, 0]); }
   }
   const son = [];
   for (const x of [ucgen, yazi]) { yield; son.push(new Float32Array(x)); }
@@ -497,7 +563,7 @@ function rudeKur(tuval) {
   let tur = "zambak", istenen = "zambak";
   const bicimler = {
     zambak: { or: zambakOr, ortu: ORTU_VERT.replace("HAREKET", HAREKET), yazi: YAZI_VERT.replace("HAREKET", HAREKET) },
-    takanaka: { or: takaOr, ortu: TAKA_ORTU.replace("HAREKET", TAKA_HAREKET), yazi: TAKA_YAZI.replace("HAREKET", TAKA_HAREKET) },
+    takanaka: { or: pandaOr, ortu: PANDA_ORTU.replace("HAREKET", PANDA_HAREKET), yazi: PANDA_YAZI.replace("HAREKET", PANDA_HAREKET), boya: PANDA_BOYA },
   };
   function hazirla() {
   const pr = rudePr = gl.createProgram();
@@ -572,7 +638,7 @@ function rudeKur(tuval) {
     const soz = doku(0, sozler.c);
     const an = gl.getExtension("EXT_texture_filter_anisotropic");
     if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
-    b.hazir = { soz, ...resimler, bugu: kur(TAM_VERT, BUGU_FRAG), isik: kur(TAM_VERT, ISIK_FRAG), ortu: kur(b.ortu, ORTU_FRAG), yazi: kur(b.yazi, YAZI_FRAG), parca: b.veri.map((v, i) => {
+    b.hazir = { soz, boyali: !!b.boya, ...resimler, bugu: kur(TAM_VERT, BUGU_FRAG), isik: kur(TAM_VERT, ISIK_FRAG), ortu: kur(b.ortu, b.boya || ORTU_FRAG), yazi: kur(b.yazi, YAZI_FRAG), parca: b.veri.map((v, i) => {
       const t = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, t);
       gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
@@ -626,7 +692,8 @@ function rudeKur(tuval) {
       gl.uniform3fv(y.CM, CICEKLER.flatMap(c => c[0]));
       gl.uniform3fv(y.CE, CICEKLER.flatMap(c => { const u = Math.hypot(...c[1]); return c[1].map(x => x / u); }));
       gl.depthMask(!i);
-      gl.colorMask(!!i, !!i, !!i, !!i);
+      const gor = !!i || zambak.boyali;
+      gl.colorMask(gor, gor, gor, gor);
       gl.bindBuffer(gl.ARRAY_BUFFER, t);
       // Sıra: a, b, e, c, l. Örtüde yalnızca ilk üçü kullanılır.
       (i ? [[3, 0], [3, 12], [3, 36], [3, 24], [4, 48]] : [[3, 0], [3, 12], [3, 24], [3, 0], [4, 0]]).forEach(([b, k], j) => gl.vertexAttribPointer(j, b, gl.FLOAT, false, boy, k));
@@ -935,7 +1002,7 @@ function rudeKur(tuval) {
     konus(soz = []) { hedef = 1; konusma = soz; sozBas = performance.now(); },
     // Müzik yokken uyur, çalınca uyanır.
     uyu(evet) { uyuyor = evet; },
-    // acik: true ise zambağa ya da Takanaka'nın gitarına döner ve öyle kalır, false ise küreye toplanır. Araya kalp girerse sonra yine açar.
+    // acik: true ise zambağa ya da Takanaka'nın pandasına döner ve öyle kalır, false ise küreye toplanır. Araya kalp girerse sonra yine açar.
     zambak(acik, hangi = "zambak") { zambakAcik = acik; if (acik) { istenen = hangi; orulsun = true; } },
     // İkimizin şarkısı çalarken iki evrene ayrılır. oku(): şarkının [yeri, süresi], saniye.
     evren(acik, oku) { evrenHedef = acik ? 1 : 0; if (oku) yerOku = oku; },

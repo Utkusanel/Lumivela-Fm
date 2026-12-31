@@ -630,7 +630,7 @@ function calarKur(m) {
 function caliyorOldu() {
   hata = 0;
   if (duraklatildi) duraklatildi = false;
-  // İşaretli şarkı çalarken Rude şarkı bitene kadar zambak ya da Takanaka'nın gitarıdır.
+  // İşaretli şarkı çalarken Rude şarkı bitene kadar zambak ya da Takanaka'nın pandasıdır.
   if (!muzik.loop) { rude.zambak(!!orulu(calan), orulu(calan) || undefined); rude.evren(calan.evren); }
   if (susuyor) { susuyor = false; konus(); }
   durumYaz();

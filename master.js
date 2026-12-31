@@ -272,7 +272,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
         li.firstChild.append(p);
       }
       if (s.zambak) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "Zambak açar" }));
-      if (s.takanaka) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "Takanaka'nın gitarı" }));
+      if (s.takanaka) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "Takanaka'nın pandası" }));
       if (s.evren) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "İkimizin şarkısı" }));
       li.append(form);
       return li;
