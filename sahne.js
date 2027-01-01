@@ -93,7 +93,22 @@ const cekimPlani = (() => {
 // hareket adayları | kelimeler. Aday çoksa en uzun süredir oynanmayan seçilir.
 const OYUN = {};
 const HAVA = {}, YER = {};
-for (const s of `yuru|walk go going gone goin step follow path comin' ramble journey morning
+for (const s of `konus|mister sister someone persuasion misunderstanding
+saril|gentle satisfaction 守
+zipla|live
+ver|reciprocation
+sasir|ise 気
+ic|乾 みほして
+don|まわれ
+uzan|さしてくれ
+saril|やさしく
+evet|それでいい
+dokun|えりもと
+tut|のこらず あなた
+gul|あきさせ
+bak|すれてる いけれど
+isaret|ひとつも
+yuru|walk go going gone goin step follow path comin' ramble journey morning
 kos|run rush chase escape fast flee hurry hustle race quick dash river flies fled
 dans ikidans|dance dancing party swing move motion saturday disco groove rhythm sweat lounge
 zipla|jump high kick happy alive free hoo woo freed fun special super amazing glorious
@@ -212,6 +227,21 @@ ray|train leave leaving travel escape journey trip
 cati|roof night neon top window midnight`.split("\n")) { const [h, l] = s.split("|"); for (const k of l.trim().split(" ")) YER[k] ||= h; }
 const IKILI = new Set(["ikidans", "saril", "op", "eltut", "ver", "dokun", "cicek", "it", "cek"]);
 const BOSTA = ["sarki", "dans", "yuru", "otur", "salin", "don", "bak", "balon", "isaret", "ikidans", "eltut", "dusun", "zipla", "tasi", "foto"];
+// Hikâye: yabancılar, yakınlaşma, birlikte. Sözsüz yerlerde müziğe göre sakin ya da canlı olanı oynanır.
+const PERDE = [
+  ["a:dolas b:otur a:yalniz b:bekle a:bak b:salin a:ruya b:yaz a:otur b:foto", "a:kos b:dans a:zipla b:don a:dans b:oyna a:don b:zipla"],
+  ["ab:gel ab:otur ab:bak ab:konus ab:oyna ab:salin a:cicek ab:yemek", "ab:dans ab:zipla ab:kos ab:don ab:oyna ab:sur ab:gul"],
+  ["ab:ikidans ab:eltut ab:saril ab:semsiye ab:ruya ab:foto ab:salin ab:otur", "ab:dans ab:ikidans ab:zipla ab:kalabalik ab:don ab:sur ab:parla"],
+].map(l => l.map(s => s.split(" ")));
+// Kendi klibi olan dünyalar: zemini bunlardan biriyse şarkı o dünyada kalır.
+const TEMALAR = {
+  araba: { gok: ["kanyon", "isiklar", "bulut"], zemin: ["pist", "kasaba", "yol66"], son: ["ab:kos", "ab:yuru", "ab:don", "ab:sur"], perde: [["a:yuru b:bekle a:bak b:yuru a:ic b:don", "a:kos b:kos a:zipla b:sur a:don b:zipla"], ["ab:yuru ab:gel ab:konus ab:bak b:ic ab:sarki", "ab:kos ab:sur ab:zipla ab:don ab:dans"], ["ab:yuru ab:salin ab:konus ab:sarki ab:eltut", "ab:kos ab:sur ab:kalabalik ab:zipla ab:dans ab:don"]] },
+  kiyamet: { gok: ["kiyamet", "tutulma", "kul"], zemin: ["yikik", "catlak", "lav"], son: ["ab:saril", "ab:eltut", "ab:otur", "ab:ikidans"], perde: [["a:yalniz b:bak a:dolas b:otur a:bak b:yalniz", "a:kos b:sasir a:bak b:kos a:sasir"], ["ab:bak ab:otur ab:gel ab:uzan ab:sasir", "ab:kos ab:sasir ab:dokun ab:gel"], ["ab:eltut ab:otur ab:ikidans ab:saril ab:semsiye", "ab:ikidans ab:saril ab:eltut ab:kos"]] },
+};
+for (const k in TEMALAR) TEMALAR[k].perde = TEMALAR[k].perde.map(l => l.map(s => s.split(" ")));
+const temaBul = ortam => Object.keys(TEMALAR).find(k => TEMALAR[k].zemin.includes(ortam?.[1]));
+const SONLAR = { kavusma: ["ab:saril", "ab:eltut", "ab:ikidans", "ab:op", "ab:salin"], ayrilik: ["ab:git", "a:yalniz", "b:git", "b:bak", "a:agla"], uzak: ["ab:dokun", "ab:bak", "ab:uzan", "ab:salin", "ab:ruya"] };
+const ACI = /\b(cry|cryin|crying|tears?|alone|lonely|goodbye|leave|leavin|leaving|left|gone|lost|lose|losing|hurts?|broke|broken|dead|die|dying|miss|hell|hate|never|end|ends|creep|weirdo|sorry|ghost|fade)\b/g, TATLI = /\b(love|loves|loving|lover|together|hold|holding|dance|dancing|kiss|forever|home|happy|baby|sunshine|heaven|smile|warm|alive|shine|golden|beautiful)\b/g;
 const ERKEN = ["i", "i'm", "i'd", "i'll", "i've", "my", "me", "mine", "he", "him", "his", "私"], SEN = ["you", "you're", "you've", "you'd", "you'll", "your", "yours", "ya", "she", "her", "she's", "she'd", "baby", "babe", "君"], BIZ = ["we", "we're", "we've", "we'll", "us", "our", "they", "everybody", "together", "two", "both"];
 const OLUMSUZ = new Set(["don't", "can't", "won't", "ain't", "never", "not", "no", "isn't", "didn't", "couldn't", "wouldn't", "wasn't", "haven't", "without"]);
 // Çekimli kelimenin sözlükteki hali.
@@ -227,11 +257,14 @@ function cekimPlani(satirlar, cizim, ortam, bas) {
   const resim = cizim.map(k => k[0]), tohum = [...resim.join("") + ortam.join("")].reduce((a, h) => (a * 33 + h.codePointAt(0)) % 99991, 5), nk = (a, b) => { const s = Math.sin((a + tohum % 977) * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
   const kac = {}, sonra = {}, imza = new Set(), karma = (l, n) => l.map((a, i) => [nk(i, n), a]).sort((a, b) => a[0] - b[0]).map(a => a[1]);
   for (const s of sozlu) kac[s.metin.toLowerCase()] = (kac[s.metin.toLowerCase()] || 0) + 1;
+  // Son: sözler tatlıysa kavuşurlar, acıysa ayrılırlar, arada kalırsa biri bir dünyada öteki başka dünyada uzanır.
+  const metin = sozlu.map(s => s.metin.toLowerCase()).join(" "), fark = (metin.match(TATLI) || []).length - (metin.match(ACI) || []).length, son = fark > 4 ? "kavusma" : fark < -2 ? "ayrilik" : "uzak";
+  const ilkNak = Math.min(sozlu.findIndex(s => kac[s.metin.toLowerCase()] > 1) >>> 0, Math.floor(sozlu.length * .3)), t0 = sozlu[0].t, t1 = sozlu.at(-1).t, tn = sozlu[ilkNak].t;
   // Uzun çalgıda da klip sürer.
   const an = [];
-  sozlu.forEach((s, i) => { const d = sozlu[i + 1]?.t ?? s.t + 14; an.push({ ...s, son: Math.min(d, s.t + 7.5) }); for (let t = s.t + 7.5; t < d - 2.5; t += 5) an.push({ t, metin: "", son: Math.min(d, t + 5) }); });
+  sozlu.forEach((s, i) => { const d = sozlu[i + 1]?.t ?? s.t + 120; const e = s === sozlu.at(-1) ? 4.5 : 7.5; an.push({ ...s, son: Math.min(d, s.t + e) }); for (let t = s.t + e; t < d - 2.5; t += 5) an.push({ t, metin: "", son: Math.min(d, t + 5) }); });
   for (let t = sozlu[0].t - 5; t > bas - 4; t -= 5) an.unshift({ t: Math.max(0, t), metin: "", son: t + 5 });
-  const zem = karma(ZEMINLER.filter(z => z !== ortam[1]), 71), gok = karma(GOKLER.filter(z => z !== ortam[0]), 72);
+  const tema = TEMALAR[temaBul(ortam)], zem = karma((tema ? tema.zemin : ZEMINLER).filter(z => z !== ortam[1]), 71), gok = karma((tema ? tema.gok : GOKLER).filter(z => z !== ortam[0]), 72);
   let bolum = 0, dolu = 0, nakarat = null, sira = 0;
   an.forEach((s, no) => {
     const ham = s.metin.toLowerCase().replace(/[’‘`]/g, "'"), cin = /[\u3040-\u9fff]/.test(ham), tekrar = (kac[ham] || 0) > 1;
@@ -261,26 +294,40 @@ function cekimPlani(satirlar, cizim, ortam, bas) {
     if (hepsi.some(v => !v.zayif)) hepsi = hepsi.filter(v => !v.zayif || v.l[0] === "hayir" && !hepsi.some(z => z.eksi));
     // Vuruşlar arasında en az bir saniye kalır ki hareket okunsun.
     const vur = [];
-    for (const v of hepsi) { if (vur.length > 2 || vur.length && v.t - vur.at(-1).t < .95) continue; let h = sec(v.l); if (vur.at(-1)?.h === h) continue; if (!vur.length && cek.at(-1)?.vur[0].h === h) h = sec(BOSTA.filter(b => b !== h)); vur.push({ t: v.t, kim: IKILI.has(h) ? "ab" : v.kim, h, eksi: v.eksi }); }
+    for (const v of hepsi) { if (vur.length > 2 || vur.length && v.t - vur.at(-1).t < .95) continue; let h = sec(v.l); if (h === "yat" && temaBul(ortam) === "kiyamet") h = sec(["sasir", "uzan", "kos", "bak"]); if (vur.at(-1)?.h === h) continue; if (!vur.length && cek.at(-1)?.vur[0].h === h) h = sec(BOSTA.filter(b => b !== h)); vur.push({ t: v.t, kim: IKILI.has(h) ? "ab" : v.kim, h, eksi: v.eksi }); }
+    const p = (s.t - t0) / Math.max(1, t1 - t0), perde = s.t < tn ? 0 : p < .62 ? 1 : 2, bitti = s.t > t1;
+    let yakin = Math.max(0, Math.min(1, .05 + .85 * p + (nakarat ? .2 : 0)));
+    if (son === "ayrilik" && p > .75) yakin *= Math.max(0, 1 - (p - .75) * 4);
+    if (son === "uzak") yakin = Math.min(yakin, .55);
+    // Sözsüz çekim: iki hali hazırlanır, hangisinin oynanacağını başladığı andaki müzik seçer.
+    let hal = null;
+    if (!s.metin) {
+      const yap = (l, adet) => { const n = []; for (let i = 0; i < adet; i++) { const uy = l.filter(a => !n.some(v => v.h === a.split(":")[1]) && (n.length || cek.at(-1)?.vur[0].h !== a.split(":")[1])), h = sec(uy.map(a => a.split(":")[1])), kim = uy.find(a => a.endsWith(":" + h)).split(":")[0]; n.push({ t: s.t + i * (s.son - s.t) / adet, kim: IKILI.has(h) ? "ab" : kim, h, eksi: false }); } return n; };
+      hal = bitti ? [yap(tema ? tema.son : SONLAR[son], 1)] : (tema ? tema.perde : PERDE)[perde].map(l => yap(l, s.son - s.t > 4 ? 2 : 1));
+      vur.push(...hal[0]);
+    }
     if (!vur.length) { const h = oz ? sec(["bak", "isaret", "zipla", "otur", "foto"]) : sec(BOSTA); vur.push({ t: s.t, kim: IKILI.has(h) ? "ab" : genel, h, eksi: false }); }
     vur[0].t = s.t;
-    const iki = genel === "ab" || vur.some(v => v.kim === "ab") || vur.some(v => v.kim !== vur[0].kim);
+    const ikiMi = l => l.some(v => v.kim === "ab") || l.some(v => v.kim !== l[0].kim), iki = s.metin && genel === "ab" || ikiMi(vur);
     const kisa = s.son - s.t < 1.5, adaylar = karma(kisa ? [1, 2, 4, 5, 6] : iki ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [0, 1, 2, 3, 4, 5, 6, 7], no + 200), once = cek.at(-1);
-    const c = { t: s.t, son: s.son, vur, iki, tek: iki ? null : vur[0].kim, oz, metin: s.metin, no, zemin: nakarat ? ortam[1] : zm || zem[bolum % zem.length], gok: gk || (nakarat ? ortam[0] : gok[bolum % gok.length]), gecis: no ? (once?.gecis + 1 + Math.floor(nk(no, 5) * 4)) % 6 : 5, kam: Math.floor(nk(no, 6) * 5) };
+    const c = { t: s.t, son: s.son, vur, iki, tek: iki ? null : vur[0].kim, oz, metin: s.metin, no, perde, yakin, nakarat, bitti, hal: hal && hal.map(l => ({ vur: l, iki: ikiMi(l), tek: ikiMi(l) ? null : l[0].kim })), zemin: nakarat ? ortam[1] : !tema && zm || zem[bolum % zem.length], gok: !tema && gk || (nakarat ? ortam[0] : gok[bolum % gok.length]), gecis: no ? (once?.gecis + 1 + Math.floor(nk(no, 5) * 4)) % 6 : 5, kam: Math.floor(nk(no, 6) * 7) };
     let bulundu = false;
     for (let d = 0; d < 12 && !bulundu; d++) for (const k of adaylar) {
       if (once && k === once.kare) continue;
       const n = resim.length ? [oz ? oz.i : (sira + d) % resim.length] : []; for (let j = 1; j < Math.min(3, resim.length); j++) n.push((n[0] + j + (d > 5 ? 1 : 0)) % resim.length);
-      const im = [vur.map(v => v.kim + v.h + (v.eksi ? "-" : "")).join(), k, [...new Set(n)].join(), c.zemin, c.gok].join("|");
+      const im = [(hal ? hal.flat() : vur).map(v => v.kim + v.h + (v.eksi ? "-" : "")).join(), k, [...new Set(n)].join(), c.zemin, c.gok].join("|");
       if (imza.has(im)) continue;
-      imza.add(im); c.kare = k; c.nesne = [...new Set(n)]; c.imza = im; bulundu = true; break;
+      imza.add(im); c.kare = bitti && !tema && son === "uzak" && !(no % 2) && iki ? 8 : k; c.nesne = [...new Set(n)]; c.imza = im; bulundu = true; break;
     }
     if (!bulundu) { c.kare = adaylar[0]; c.nesne = resim.map((_, i) => i).slice(0, 3); c.imza = "x" + no; }
     sira++;
     cek.push(c);
   });
+  // Son söz satırında da oyuncular hikâyelerini bitirir.
+  cek.sonu = tema ? "kavusma" : son; cek.tema = temaBul(ortam);
   return cek;
 }
+cekimPlani.tema = temaBul;
 return cekimPlani;
 })();
 // Satır satır çizim dili. Her çizgi ";" ile ayrılır: renk (a ak, k kızıl, s sarı, m mavi; büyük harf ince çizgi), "~" kıvrımlı, "o" çember (x y r [ry] [açılar]),
@@ -1171,7 +1218,9 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     dolas: t => ({ ...OYNA.yuru(t), bas: 24 * S1(t, 1.6), kA: [98, 184], agiz: "duz" }),
     ayna: t => ({ kA: [60 + 7 * S1(t, 2), 172], kB: [-36, 30], lean: 5, bas: 4 * S1(t, 2) }),
   };
-  const UZAK = { saril: .2, op: .34, eltut: .5, ikidans: .36, dokun: .6, ver: .66, cicek: .68, it: .5, cek: .95, kir: .9, git: .8 };
+  // Tekrar eden hareketler şarkının vuruşuna oturur: [kendi hızı, bir turun vuruş sayısı].
+  const TEMPO = { yuru: [6, 2], kos: [10, 2], dans: [5, 2], ikidans: [2.5, 4], zipla: [9.42, 2], kucuk: [7.54, 2], salin: [1.9, 4], sarki: [2.2, 4], eltut: [2.7, 4], git: [6, 2], gel: [6, 2], tasi: [5.4, 2], dolas: [6, 2], semsiye: [3, 4], duy: [3, 2], don: [5, 4], kalabalik: [4, 2], oyna: [6, 2], guc: [9, 2], evet: [5, 2], gul: [12, 1], bagir: [16, 1], tirman: [4, 2], yuz: [8, 2], dovus: [7, 2], cek: [4, 2], konus: [4, 2], yan: [11, 2] };
+  const UZAK = { bekle: .96, yemek: .86, ayna: 1, yaz: 1.05, kork: 1.06, kapi: .98, foto: .66, uzan: .8, tut: .74, konus: .8, dusun: .74, ruya: .66, semsiye: .32, sur: .27, evet: 1.05, hayir: 1.05, uyu: 1.5, yat: 1.5, kos: 1.15, gel: .7, dans: .9, saril: .2, op: .34, eltut: .5, ikidans: .36, dokun: .6, ver: .66, cicek: .68, it: .5, cek: .95, kir: .9, git: .8 };
   const SACLAR = 8, SAPKALAR = 7, KIYAFET = 5, RENK3 = ["kizil", "sari", "mavi", "ak"];
   function gorunusKur(metin) {
     let n = [...metin].reduce((a, h) => (a * 31 + h.codePointAt(0)) % 999983, 17);
@@ -1187,6 +1236,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
   const uc2 = (p, o, l) => { const a = o * PI / 180; return [p[0] + Math.sin(a) * l, p[1] + Math.cos(a) * l]; };
   // c(noktalar, renk, kalınlık, kıvrık, ışık) çizer, c.dolu(noktalar, renk, tarama) içini boyar. Elin ve başın yerini döndürür.
   function kisi(c0, v, g) {
+    if (g.araba) return araba(c0, v, g);
     const o = v.rot * PI / 180, kal = [0, -.36], git = p => { const a = p[0] * (v.dar || 1), b = p[1] - kal[1]; return [v.x + (a * Math.cos(o) - b * Math.sin(o)), kal[1] + v.y + a * Math.sin(o) + b * Math.cos(o)]; };
     const c = (n, r, w, e, i = 1) => c0(n.map(git), r, w, e, i), dolu = (n, r, t) => c0.dolu(n.map(git), r, t);
     const le = v.lean * PI / 180, gv = p => [kal[0] + p[0] * Math.cos(-le) - p[1] * Math.sin(-le), kal[1] + p[0] * Math.sin(-le) + p[1] * Math.cos(-le)];
@@ -1324,17 +1374,99 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     { h: .6, x: 0, iris: 1, o: [[-.84, -.9, .1], [.84, -.9, .1]] },
     { h: .6, x: 0, bol: 1, o: [[-.78, -.84, .11], [.8, -.84, .11]] },
   ];
+  // Şarkının temposu, ses yükselişlerinin kendini tekrar ettiği aralıktan bulunur: { ara: vuruş süresi, faz } ve saniye saniye güç sırası.
+  const sesler = new WeakMap();
+  function ritimBul(a) {
+    if (sesler.has(a)) return sesler.get(a);
+    const K = a.kare, n = a.bant[0].length, y = new Float32Array(n); let ort = 0;
+    for (let f = 1; f < n; f++) { for (const b of a.bant) y[f] += Math.max(0, b[f] - b[f - 1]); ort += y[f] / n; }
+    for (let f = 0; f < n; f++) y[f] -= ort;
+    let ara = .55, en = 0;
+    for (let s = .42; s < .86; s += .004) { let p = 0; for (const c of [1, 2, 4]) { const L = s * K * c, i = Math.floor(L), q = L - i; let v = 0; for (let f = 0; f < n - i - 1; f++) v += y[f] * (y[f + i] * (1 - q) + y[f + i + 1] * q); p += v / (n - i); } p *= Math.exp(-(((s - .56) / .35) ** 2)); if (p > en) { en = p; ara = s; } }
+    // Vuruşun yeri şarkı boyunca kayabilir, 8 saniyede bir yeniden bulunur ve aradakiler yumuşakça bağlanır.
+    const faz = []; for (let s = 0; s < n / K; s += 8) { let c = 0, d = 0; for (let f = Math.floor(Math.max(0, s - 6) * K); f < Math.min(n, (s + 14) * K); f++) { const o = f / K / ara * 2 * PI, v = Math.max(0, y[f]); c += v * Math.cos(o); d += v * Math.sin(o); } let o = Math.atan2(d, c) / (2 * PI); if (faz.length) o += Math.round(faz.at(-1) - o); faz.push(o); }
+    const g = a.duygu.map((_, i) => { let t = 0, k = 0; for (let j = Math.max(0, i - 1); j < Math.min(a.duygu.length, i + 5); j++) { t += a.bant[0][Math.floor(j * K)] + a.bant[1][Math.floor(j * K)] + a.bant[2][Math.floor(j * K)] + 2 * a.duygu[j][1]; k++; } return t / k; }), sira = [...g].sort((p, q) => p - q), guc = g.map(v => sira.findLastIndex(q => q <= v) / Math.max(1, g.length - 1));
+    const s = { ara, vurus(t) { const i = Math.max(0, Math.min(faz.length - 1, t / 8)), j = Math.floor(i); return t / ara - (faz[j] + ((faz[j + 1] ?? faz[j]) - faz[j]) * (i - j)); }, guc: t => guc[Math.max(0, Math.min(guc.length - 1, Math.floor(t)))] ?? .5 };
+    sesler.set(a, s); return s;
+  }
+  let ritim = null, sahneG = 0;
+  // Hareketin kendi saati: tempo biliniyorsa turu vuruşa denk gelir.
+  const saat = (h, t) => { const r = TEMPO[h]; return ritim && r ? ritim.vurus(t - ONCE) * 2 * PI / r[0] / r[1] : t; };
   let cekim = [], oyuncu = null, video = 0, gokZ = 0, zemZ = 0, sonra2 = 1;
-  const yerG = () => Math.max(H * .3, yaziUst - 8);
+  const yerG = () => Math.max(H * .3, yaziUst - 8) + (Math.max(H * .3, H * .8) - Math.max(H * .3, yaziUst - 8)) * sahneG;
   let yaziUst = 300;
   // c0 kurar: oyuncunun yerinden piksele. y: baktığı yön.
   function kalemlik(px, py, s, y, don2 = 0) {
     const co = Math.cos(don2), si = Math.sin(don2), git = m => { const a = m[0] * s * y, b = m[1] * s; return [px + a * co - b * si, py + a * si + b * co]; }, w = Math.min(1.5, .62 + s / 420);
     const c = (n, renk, en, kivrik, isik = 1) => kalem((kivrik ? egri(n) : n).map(git), TEBESIR[renk] || renk, en * w, 1, isik * solgun, .55);
-    c.dolu = (n, renk, tara) => boya2(n.map(git), renk, tara);
+    c.dolu = (n, renk, tara) => boya2(n.map(git), renk, tara); c.yon = y;
     return c;
   }
-  let solgun = 1, klipAn = 0;
+  // --- Özel dünyalar: iki şarkının kendi klibi. ---
+  const UFUK = /^(deniz|yol|oda|sahne|uzay|ray|kiyi|col|tepe|pist|kasaba|yol66|yikik|catlak|lav)$/;
+  // Konuşan yarış arabası: gözleri ön camda, ağzı tamponda. Oyuncunun pozunu arabaca oynar.
+  function araba(c0, v, g) {
+    const b = g.araba === 2, yat = Math.abs(v.rot);
+    let rot = yat > 80 && yat < 95 ? (v.goz === "carpi" ? 180 : 0) : yat > 50 && yat < 80 ? -13 : v.rot;
+    rot += v.lean * .5; const egim = rot * PI / 180, y0 = Math.min(0, v.y) - (Math.abs(rot) < 40 ? .36 * Math.abs(Math.sin(egim)) : 0) + .005 * S1(zaman, 19);
+    const co = Math.cos(egim), si = Math.sin(egim), git = m => { const a = m[0] * (v.dar || 1), q = m[1] + .3; return [v.x + a * co - q * si, -.3 + y0 + a * si + q * co]; };
+    const c = (n, r, w, e, i = 1) => c0(n.map(git), r, w, e, i), dolu = (n, r, t) => c0.dolu(n.map(git), r, t), ren = b ? "mavi" : "kizil", ek = b ? "ak" : "sari";
+    const gov = b ? [[-.56, -.1], [-.6, -.26], [-.52, -.4], [-.36, -.48], [-.24, -.68], [0, -.74], [.2, -.7], [.32, -.46], [.5, -.42], [.6, -.3], [.6, -.1], [-.56, -.1]] : [[-.62, -.1], [-.66, -.3], [-.52, -.38], [-.34, -.42], [-.2, -.64], [0, -.69], [.18, -.65], [.34, -.4], [.56, -.35], [.68, -.24], [.68, -.1], [-.62, -.1]];
+    if (!b) { const k = [[-.56, -.36], [-.66, -.53], [-.4, -.53], [-.44, -.39]]; dolu(k, ek, 1); c(k, ek, 2.6, false); }
+    dolu(egri(gov), ren, 2); c(gov, ren, 3, true);
+    const cam = b ? [[-.16, -.66], [.16, -.66], [.27, -.44], [-.2, -.44], [-.16, -.66]] : [[-.13, -.62], [.14, -.61], [.28, -.4], [-.18, -.4], [-.13, -.62]], cy0 = b ? -.55 : -.505;
+    dolu(cam, "ak", 0); c(cam, "ak", 2.5, false);
+    // Gözler
+    const bk = v.bas / 40, kirp = (zaman * .29 + (b ? .5 : 0)) % 1 > .96 ? "kapali" : v.goz;
+    for (const y of [-.07, .1]) {
+      if (/^(kapali|mutlu)$/.test(kirp)) { const s = kirp === "mutlu" ? -1 : 1; c([[y - .06, cy0 + .01], [y, cy0 + .01 + s * .04], [y + .06, cy0 + .01]], "ak", 2.8, true); }
+      else if (kirp === "carpi") { c([[y - .05, cy0 - .05], [y + .05, cy0 + .05]], "ak", 2.6, false); c([[y + .05, cy0 - .05], [y - .05, cy0 + .05]], "ak", 2.6, false); }
+      else { c(cember(y, cy0, .07, .085, 0, 2 * PI, 12), "ak", 2, true); const q = cember(y + .025, cy0 + (kirp === "yukari" ? -.035 : .03 * bk), kirp === "saskin" ? .018 : .034, kirp === "saskin" ? .022 : .042, 0, 2 * PI, 8); dolu(q, b ? "sari" : "mavi", 2); c(q, b ? "sari" : "mavi", 2.6, true); if (/^(kizgin|yas)$/.test(kirp)) { const s = (kirp === "kizgin" ? 1 : -1) * (y < 0 ? 1 : -1) * .025; c([[y - .07, cy0 - .09 - s], [y + .07, cy0 - .09 + s]], ren, 4, false); } }
+    }
+    // Ağız ve farlar
+    const a = .54, d = -.19, m = { gul: [[a - .11, d - .03], [a, d + .045], [a + .11, d - .05], [a, d], [a - .11, d - .03]], uz: [[a - .12, d + .03], [a, d - .03], [a + .12, d + .03]], duz: [[a - .1, d], [a + .1, d]], dalga: [[a - .12, d], [a - .05, d - .03], [a + .02, d + .02], [a + .1, d - .02]] }[v.agiz];
+    if (m) { if (v.agiz === "gul") dolu(m, "ak", 0); c(m, "ak", 2.8, v.agiz !== "gul"); } else { const n = cember(a, d, v.agiz === "ac" ? .1 : .045, v.agiz === "ac" ? .06 : .045, 0, 2 * PI, 12); dolu(n, "kizil", 0); c(n, "ak", 2.5, true); }
+    const far = cember(b ? .53 : .6, -.3, .035, .03, 0, 2 * PI, 9); dolu(far, "sari", 2); c(far, "sari", 2.2, true);
+    // Kapı numarası ve şerit
+    const no = cember(-.07, -.25, .1, .1, 0, 2 * PI, 14); dolu(no, ek, 0); c(no, ek, 2.3, true); c((b ? [[-.045, -.03], [0, -.06], [.04, -.02], [-.045, .06], [.05, .06]] : [[-.045, -.055], [.045, -.055], [-.01, .06]]).map(q => [-.07 + q[0] * (c0.yon || 1), -.25 + q[1]]), "ak", 2.6, false);
+    c([[.06, -.3], [.3, -.31], [.5, -.3]], ek, 2.8, true); c([[-.56, -.27], [-.38, -.31], [-.19, -.3]], ek, 2.8, true);
+    for (const w of [-.4, .27]) { const n = cember(w, -.1, .125, .125, 0, 2 * PI, 18); dolu(n, "ak", 0); c(n, "ak", 3.6, true); c(cember(w, -.1, .065, .065, 0, 2 * PI, 11), ek, 2, true); for (let i = 0; i < 3; i++) { const o = zaman * 9 + i * PI / 3; c([[w - Math.cos(o) * .06, -.1 - Math.sin(o) * .06], [w + Math.cos(o) * .06, -.1 + Math.sin(o) * .06]], ek, 1.7, false); } }
+    return { eA: git([.66, -.5]), eB: git([-.6, -.5]), bas: git([.06, -.55]), agiz: git([.68, -.24]), goz: [git([-.07, cy0]), git([.1, cy0])], omuz: git([0, -.4]) };
+  }
+  // Arabaya uymayan eşyanın arabacası: bekleyince trafik ışığı, susayınca benzin pompası. false: insanınki kullanılır.
+  function arabaEsya(h, c, k, t) {
+    if (/^(otur|tirman|tasi|sakla|yat|guc|kucuk|bat|yuz)$/.test(h)) { if (h === "guc") isinlar(c, 0, -.35, .75, .95, 16, t); return true; }
+    if (/^(yuru|kos|sur|gel|git|dolas|uc|zipla|dus|eltut|semsiye|don)$/.test(h)) {
+      const n = /^(kos|sur)$/.test(h) ? 7 : 4;
+      for (let i = 0; i < n; i++) { const u = sar(t * 1.5 + i / n, 1); c(daireN(-.66 - .75 * u, -.07 - .2 * u * (i % 2 ? 1 : .5), .03 + .08 * u, .025 + .06 * u, 9), i % 3 ? "ak" : "sari", 2, true, 1 - u); }
+      if (n > 4) for (let i = 0; i < 4; i++) { const u = sar(t * 2.1 + i / 4, 1); c([[-.7 - .6 * u, -.25 - i * .13], [-1 - .6 * u, -.25 - i * .13]], i % 2 ? "mavi" : "sari", 2.4, false, 1 - u); }
+      return true;
+    }
+    if (h === "uyu") { for (let i = 0; i < 3; i++) { const u = sar(t * .4 + i / 3, 1), a = .1 + .25 * u, b = -.8 - .4 * u, s = .04 + .05 * u; c([[a - s, b - s], [a + s, b - s], [a - s, b + s], [a + s, b + s]], "ak", 2.3, false, yum(0, .2, u) * yum(1, .8, u)); } return true; }
+    if (h === "bekle") { const a = .92; c([[a, 0], [a, -.62]], "ak", 2.8, false); const q = kut(a - .09, -1.08, .18, .46); c.dolu(q, "ak", 0); c(q, "ak", 2.6, false); for (let i = 0; i < 3; i++) { const n = daireN(a, -1 + i * .15, .05), yan2 = Math.floor(t * .7) % 3 === i; if (yan2) c.dolu(n, ["kizil", "sari", "mavi"][i], 2); c(n, ["kizil", "sari", "mavi"][i], 2.3, true); } return true; }
+    if (h === "ic" || h === "yemek") { const q = kut(.84, -.72, .26, .72); c.dolu(q, "kizil", 1); c(q, "kizil", 2.7, false); c(kut(.88, -.66, .18, .16), "ak", 2, false); c([[.88, -.56 + .03 * S1(t, 5)], [1.05, -.6]], "sari", 2, false); c([[.84, -.4], [.74, -.3], [.78, -.12], [.66, -.14 + .01 * S1(t, 9)]], "ak", 2.5, true); return true; }
+    return false;
+  }
+  const meteorlar = (c, t, n, hizi = .13) => { for (let i = 0; i < n; i++) { const u = sar(t * hizi + nk(i, 71), 1), tur = Math.floor(t * hizi + nk(i, 71)), G = yerG(), a = W * (.15 + 1.1 * nk(i + tur * 7, 72)) - u * W * .45, b = -30 + u * (G + 20), s = 5 + 9 * nk(i, 73), k = yum(0, .08, u) * yum(1, .93, u); for (let j = -1; j < 2; j++) c([[a + j * s * .6, b], [a + W * .07 + j * s * .3, b - G * .16 * (j ? .7 : 1)]], j ? "kizil" : "sari", 2.3, false, 0, k); c(cember(a, b, s, s * .9, 0, 2 * PI, 9), "ak", 2.6, true, 0, k); if (u > .88) for (let j = 0; j < 7; j++) { const o = PI + j * PI / 6, q = (u - .88) * 420; c([[a + Math.cos(o) * q * .4, G + Math.sin(o) * q * .4], [a + Math.cos(o) * q, G + Math.sin(o) * q]], j % 2 ? "sari" : "kizil", 2.4, false, 0, (1 - u) / .12); } } };
+  const korlar = (c, t, n) => { for (let i = 0; i < n; i++) { const u = sar(nk(i, 75) + t * (.05 + .05 * nk(i, 76)), 1), a = nk(i, 77) * W + 16 * Math.sin(t * .8 + i), b = H * (1 - u); c([[a, b], [a + 3, b - 4]], ["sari", "kizil", "ak"][i % 3], 2.4, false, .4 * nk(i, 6), Math.sin(PI * u)); } };
+  Object.assign(GOK, {
+    kanyon(c, t, n) { const G = yerG(); for (let i = 0; i < 4; i++) { const e = W * .3 + 60, a = sar(i * e * 1.05 - t * 7, e * 4.2) - e * .8, h = G * (.24 + .16 * nk(i, 81)), q = e * (.24 + .12 * nk(i, 82)); c([[a - q * .3, G], [a, G - h * .55], [a + q * .12, G - h], [a + q, G - h * (.94 + .06 * nk(i, 83))], [a + q * 1.15, G - h * .5], [a + q * 1.5, G]], i % 2 ? "sari" : "kizil", 2.5, false, .05 * i, .75); for (const k of [.3, .62]) c([[a + q * .1, G - h * k], [a + q * .6, G - h * (k + .03)], [a + q * 1.05, G - h * k]], "kizil", 1.5, false, .3, .6); } GOK.gunes(c, t, n); },
+    isiklar(c, t, n) { GOK.yildiz(c, t, n * .7 | 0); for (const y of [0, 1]) { const a = y ? W * .9 : W * .1, b = H * .06; c([[a, b], [a, b + H * .3]], "ak", 2.2, false, .1); for (let i = 0; i < 6; i++) { const u = a + (i % 3 - 1) * 15, v = b + (i > 2 ? 15 : 0); c(cember(u, v, 6, 6, 0, 2 * PI, 8), "sari", 2.3, true, .2, .7 + .3 * Math.sin(t * 5 + i)); } for (let i = -2; i < 3; i++) c([[a + i * 8, b + 26], [cx + i * W * .11, H * .5]], "sari", 1.3, false, .4, .28); } const q = Math.ceil(W / 26); for (let i = 0; i < q; i++) for (let j = 0; j < 2; j++) if ((i + j) % 2) { const a = i * 26, b = 3 + j * 13 + 4 * Math.sin(i * .5 + t * 1.6); c([[a, b], [a + 24, b + 1], [a + 24, b + 6], [a, b + 6], [a + 1, b + 11], [a + 24, b + 11]], "ak", 2.3, false, .01 * i); } },
+    kiyamet(c, t, n) { const s = Math.min(W * .24, H * .15), a = W * .74, b = H * .17; c(cember(a, b, s, s, 0, 2 * PI, 32), "kizil", 3.2, true, 0); for (let i = 0; i < 7; i++) { const y = -s * .75 + i * s * .25, e = Math.sqrt(s * s - y * y) * .92; c([[a - e, b + y], [a + e, b + y + 3]], i % 2 ? "sari" : "kizil", 2, false, .1 + .04 * i, .6 + .2 * Math.sin(t * 1.5 + i)); } c([[a - s * .1, b - s], [a + s * .08, b - s * .5], [a - s * .2, b - s * .1], [a + s * .12, b + s * .3], [a - s * .05, b + s]], "ak", 3, false, .3); c([[a - s * .2, b - s * .1], [a - s * .6, b + s * .15], [a - s * .95, b + s * .1]], "ak", 2.3, false, .5); meteorlar(c, t, 4); korlar(c, t, n * 1.4); },
+    tutulma(c, t, n) { const s = Math.min(W * .2, H * .12), a = W * .25, b = H * .17; c(cember(a, b, s, s, 0, 2 * PI, 30), "sari", 3.4, true, 0); c(cember(a + 3, b + 2, s * .9, s * .9, 0, 2 * PI, 26), "ak", 1.6, true, .1, .6); for (let i = 0; i < 26; i++) { const o = i * PI / 13 + t * .05, q = s * (1.35 + .28 * Math.sin(t * 1.4 + i * 2.1) + (i % 3 ? 0 : .4)); c([[a + Math.cos(o) * s * 1.1, b + Math.sin(o) * s * 1.1], [a + Math.cos(o + .05) * q, b + Math.sin(o + .05) * q]], i % 2 ? "kizil" : "sari", 2.3, false, .2, .85); } GOK.yildiz(c, t, n * .5 | 0); meteorlar(c, t + 3, 2, .1); korlar(c, t, n); },
+    kul(c, t, n) { for (let i = 0; i < 6; i++) { const s = W * .13 + 14; c(bulutN(W * (.02 + i * .2) + 8 * Math.sin(t * .3 + i), H * (.05 + .05 * (i % 2)), Math.min(s, 100)), i % 2 ? "kizil" : "ak", 2.6, true, .04 * i); } for (let i = 0; i < 2; i++) { const p = sar(t * .31 + i * .47, 1); if (p < .16) { const k = Math.floor(t * .31 + i * .47), a = W * (.12 + .76 * nk(k, 85 + i)), m = [[a, H * .12]]; for (let j = 1; j < 7; j++) m.push([a + (nk(k * 3 + j, 86) - .5) * 60, H * .12 + j * (yerG() - H * .12) / 6]); c(m, "sari", 3.4, false, 0, 1 - p / .16); } } meteorlar(c, t + 1, 3); korlar(c, t, n * 1.2); },
+  });
+  // Yatay yol: çizgileri geriye akar.
+  const serit = (c, t, G, hizi) => { const b = G + (H - G) * .62; c([[0, G + 4], [W, G + 4]], "ak", 3, false, 0); c([[0, H - 7], [W, H - 7]], "ak", 3, false, .1); for (let i = 0; i < W / 70 + 2; i++) { const a = sar(i * 70 - t * hizi, W + 140) - 70; c([[a, b], [a + 36, b], [a + 36, b + 5], [a, b + 5]], "sari", 2.6, false, .2); } };
+  Object.assign(ZEMIN, {
+    pist(c, t, G) { serit(c, t, G, 170); for (let i = 0; i < W / 30 + 2; i++) { const a = sar(i * 30 - t * 170, W + 60) - 30; c([[a, G + 11], [a + 26, G + 11], [a + 26, G + 19], [a, G + 19]], i % 2 ? "kizil" : "ak", 3, false, .1); } for (let i = 0; i < 3; i++) { const a = sar(i * W * .55 - t * 60, W * 1.65) - W * .3, s = 16; c([[a, G], [a, G - 74]], "ak", 2.3, false, .3); for (let j = 0; j < 3; j++) for (let k = 0; k < 4; k++) { const y = 3 * Math.sin(t * 5 + k); if ((j + k) % 2) c([[a + k * s * .7, G - 74 + j * 9 + y], [a + k * s * .7 + 10, G - 74 + j * 9 + y], [a + k * s * .7 + 10, G - 67 + j * 9 + y], [a + k * s * .7, G - 67 + j * 9 + y]], "ak", 2.4, false, .4); } c([[a, G - 77], [a + 45, G - 77], [a + 45, G - 47], [a, G - 47]], "ak", 1.6, false, .4); } },
+    kasaba(c, t, G) { serit(c, t, G, 90); const e = Math.max(W * .62, 250); for (let i = 0; i < Math.ceil(W / e) + 2; i++) { const a = sar(i * e - t * 22, e * (Math.ceil(W / e) + 2)) - e; if (i % 2) { for (let k = 0; k < 3; k++) { const q = a + k * 42, h = 46 + 8 * (k % 2); c([[q, G], [q + 15, G - h], [q + 21, G - h], [q + 36, G]], "kizil", 2.5, false, .1); c([[q + 7, G - h * .45], [q + 29, G - h * .45]], "ak", 2.6, false, .2); c([[q + 11, G - h * .7], [q + 25, G - h * .7]], "ak", 2.6, false, .2); c([[q + 13, G], [q + 13, G - 15], [q + 23, G - 15], [q + 23, G]], "sari", 2, false, .3); } } else { c([[a, G - 62], [a + 110, G - 62], [a + 104, G - 50], [a + 6, G - 50], [a, G - 62]], "sari", 2.7, false, .1); for (const k of [12, 96]) c([[a + k, G - 50], [a + k, G]], "ak", 2.3, false, .2); for (const k of [38, 62]) { c([[a + k, G], [a + k, G - 27], [a + k + 13, G - 27], [a + k + 13, G], [a + k, G]], "kizil", 2.4, false, .3); c([[a + k + 3, G - 22], [a + k + 10, G - 22]], "ak", 2, false, .4); } c([[a + 130, G], [a + 130, G - 92]], "ak", 2.3, false, .2); c(cember(a + 130, G - 106, 25, 15, 0, 2 * PI, 16), "mavi", 2.8, true, .3, .65 + .35 * Math.sin(t * 4)); c(yildizN(a + 130, G - 106, 9, 0), "sari", 2.2, false, .4); } } },
+    yol66(c, t, G) { serit(c, t, G, 130); const q = Math.ceil(W / 120) + 2; for (let i = 0; i < q; i++) { const a = sar(i * 120 - t * 55, q * 120) - 120, n = a + 120; c([[a, G], [a, G - 84]], "ak", 2.1, false, .1, .75); c([[a - 13, G - 74], [a + 13, G - 74]], "ak", 2.1, false, .2, .75); c([[a, G - 74], [(a + n) / 2, G - 60], [n, G - 74]], "mavi", 1.4, true, .3, .6); if (i % 2) { const k = a + 58, v = [[k - 5, G], [k - 5, G - 34], [k, G - 41], [k + 5, G - 34], [k + 5, G]]; c(v, "mavi", 2.5, true, .2); c([[k - 5, G - 15], [k - 16, G - 17], [k - 16, G - 28]], "mavi", 2.3, true, .3); c([[k + 5, G - 19], [k + 16, G - 21], [k + 16, G - 33]], "mavi", 2.3, true, .3); } } },
+    yikik(c, t, G) { const q = Math.ceil(W / 64) + 1; for (let i = 0; i < q; i++) { const a = i * 64 - 20, h = 60 + G * .3 * nk(i, 91), e = 42, y = (nk(i, 92) - .5) * 26, kir = [[a, G], [a + y, G - h], [a + y + e * .25, G - h * .84], [a + y + e * .45, G - h * .97], [a + y + e * .7, G - h * .72], [a + y + e, G - h * .8], [a + e, G]]; c(kir, i % 3 ? "ak" : "mavi", 2.4, false, .04 * i, .8); for (let j = 1; j < h / 22; j++) c([[a + y * j * 22 / h + 9, G - j * 20], [a + y * j * 22 / h + 17, G - j * 20]], nk(i, j) > .6 ? "sari" : "kizil", 2.4, false, .3, .7); if (i % 2) for (let j = 0; j < 3; j++) { const s = 15 - j * 3, b = a + 10 + j * 12; c([[b - s * .5, G + 2], [b - s * .4, G - s], [b + 3 * Math.sin(t * 8 + i + j), G - s * (2 + .4 * Math.sin(t * 7 + j))], [b + s * .4, G - s], [b + s * .5, G + 2]], j % 2 ? "sari" : "kizil", 2.4, true, .3); } } ZEMIN.catlak(c, t, G); },
+    catlak(c, t, G) { c(dag(15, 0).map(i => [W * i / 14, G + 3 + (i % 2 ? 7 : -3)]), "ak", 3, false, 0); for (let i = 0; i < 6; i++) { let a = W * (i + .5) / 6, b = G + 5; const m = [[a, b]]; for (let j = 1; j < 6; j++) { a += (nk(i * 7 + j, 93) - .5) * W * .16; b = G + 5 + j * (H - G) / 5; m.push([a, b]); if (j % 2) c([[a, b], [a + (nk(i + j, 94) - .5) * W * .2, b + (H - G) * .1]], "kizil", 2.2, false, .3, .6 + .4 * Math.sin(t * 2 + i + j)); } c(m, i % 2 ? "sari" : "kizil", 3, false, .05 * i, .65 + .35 * Math.sin(t * 1.7 + i)); } },
+    lav(c, t, G) { c(dag(13, 0).map(i => [W * i / 12, G + 3 + 4 * Math.sin(i * 2)]), "ak", 3, true, 0); for (let k = 0; k < 6; k++) c(dag(Math.ceil(W / 22) + 1, 0).map(i => [i * 22, G + 22 + k * (H - G - 20) / 6 + 6 * Math.sin(i * .6 + t * (.8 + k * .08) + k * 2)]), k % 2 ? "sari" : "kizil", 3, true, .06 * k); for (let i = 0; i < 6; i++) { const a = sar(nk(i, 95) * W + t * 9, W + 60) - 30, b = G + (H - G) * (.25 + .65 * nk(i, 96)) + 3 * Math.sin(t * 1.3 + i), s = 12 + 12 * nk(i, 97); c([[a - s, b], [a - s * .6, b - s * .6], [a + s * .2, b - s * .75], [a + s, b - s * .1], [a + s * .5, b + s * .2], [a - s, b]], "ak", 2.5, false, .3); } for (let i = 0; i < 7; i++) { const u = sar(t * .6 + nk(i, 98), 1), a = nk(i, 99) * W; c(cember(a, G + (H - G) * .5 - 50 * Math.sin(PI * u), 4, 4, 0, 2 * PI, 6), "sari", 2.3, true, 0, Math.sin(PI * u)); } },
+  });
+  let solgun = 1, klipAn = 0, arkaG = 0, yorgun = 0, sayac = 16;
   function boya2(n, renk, tara) {
     const yolu = new Path2D(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     n.forEach((m, i) => { i ? yolu.lineTo(m[0], m[1]) : yolu.moveTo(m[0], m[1]); x0 = Math.min(x0, m[0]); x1 = Math.max(x1, m[0]); y0 = Math.min(y0, m[1]); y1 = Math.max(y1, m[1]); }); yolu.closePath();
@@ -1358,18 +1490,24 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
   function halBul(c, kim, t) {
     const b = kim === "b", bosta = { ...DURUS, ...OYNA.dur(t + (b ? 2 : 0)), bas: 5 };
     let i = c.vur.length - 1; while (i > 0 && c.vur[i].t > t) i--;
-    const al = j => { const v = c.vur[j]; if (!v || !v.kim.includes(kim)) return [bosta, null, 0]; const son = c.vur[j + 1]?.t ?? c.son, u = kis((t - v.t) / Math.max(1, Math.min(3, son - v.t))), d = { ...DURUS, ...(OYNA[v.h] || OYNA.dur)(t + (b ? .35 : 0), u, b ? 1 : 0) }; if (v.eksi) { d.bas += 13 * S1(t, 9); d.agiz = "uz"; } return [d, v, u]; };
-    const [d, v, u] = al(i), k = i ? yum(0, .38, t - c.vur[i].t) : 1;
-    return { d: k < 1 ? karisim(al(i - 1)[0], d, k) : d, v, u, k };
+    const al = j => { const v = c.vur[j]; if (!v || !v.kim.includes(kim)) return [bosta, null, 0]; const son = c.vur[j + 1]?.t ?? c.son, u = kis((t - v.t) / Math.max(1, Math.min(3, son - v.t))), d = { ...DURUS, ...(OYNA[v.h] || OYNA.dur)(saat(v.h, t) + (b && !/^(ikidans|eltut|saril|cek|semsiye)$/.test(v.h) ? .35 : 0), u, b ? 1 : 0) }; if (v.eksi) { d.bas += 13 * S1(t, 9); d.agiz = "uz"; } return [d, v, u]; };
+    const [d, v, u] = al(i), gec = t - c.vur[i].t, k = i ? kis(gec / .42) : 1, e = k < 1 ? 1 + 2.1 * (k - 1) ** 3 + 1.1 * (k - 1) ** 2 : 1, s = k < 1 ? karisim(al(i - 1)[0], d, e) : { ...d };
+    // Yeni harekete geçerken hafifçe çöker, sonra esneyip yerine oturur. Baş şarkının vuruşuyla belli belirsiz sallanır.
+    if (i && gec < .5) s.y += .05 * Math.sin(PI * gec / .5) * (1 - gec);
+    if (ritim && !/^(uyu|yat|dus|uc|yuz|bat)$/.test(v?.h)) s.bas += 2.6 * Math.cos(ritim.vurus(t - ONCE) * PI);
+    return { d: s, v, u, k };
   }
   function cekimCiz(c, t, G, HS, sw) {
     // Başın üstünde ya da elde büyük eşya varsa yakın çekim onu keser, orta çekime geçilir.
-    const genis = c.vur.some(v => /^(dusun|ruya|foto|salin|semsiye|bekle|balon|tirman|guc|uzan|sur|kapi|ayna|kork|uyu|yat|yuz|bat|dua|yalniz|kalabalik|kucuk|otur|cicek|yaz|yemek)$/.test(v.h)), q = KARE[c.kare === 2 && genis ? 1 : c.kare], sure = Math.max(1, c.son - c.t), p = kis((t - c.t) / sure), yas = t - c.t;
+    const genis = c.vur.some(v => /^(dusun|ruya|foto|salin|semsiye|bekle|balon|tirman|guc|uzan|sur|kapi|ayna|kork|uyu|yat|yuz|bat|dua|yalniz|kalabalik|kucuk|otur|cicek|yaz|yemek)$/.test(v.h)), q = KARE[c.kare === 2 && (genis || cekim.tema === "araba") ? 1 : c.kare], yay = yum(1.05, 1.6, W / H), sure = Math.max(1, c.son - c.t), p = kis((t - c.t) / sure), yas = t - c.t;
     tohum = 120000 + c.no * 400;
     x.save();
+    const oto = cekim.tema === "araba", yikim = cekim.tema === "kiyamet";
+    // Kıyamette yer arada bir sarsılır.
+    if (yikim) { const u = sar(t, 6.5), g = u < 1.1 ? (1.1 - u) * 5 : 0; x.translate(g * S1(t, 41), g * S1(t, 47, 1)); }
     // Kamera: yaklaşır, uzaklaşır ya da kayar.
-    const z = [1 + .09 * p, 1.09 - .09 * p, 1.05, 1.05, 1 + .04 * p][c.kam], kx = [0, 0, .05, -.05, 0][c.kam] * sw * (1 - 2 * p), my = G - HS * .45;
-    x.translate(cx + kx, my); x.scale(z, z); if (q.egik) x.rotate(q.egik * PI / 180 * (c.no % 2 ? 1 : -1)); x.translate(-cx, -my);
+    const z = [1 + .09 * p, 1.09 - .09 * p, 1.05, 1.05, 1 + .04 * p, 1.03 + .03 * Math.sin(t * .9), 1 + .13 * yum(.35, .75, p)][c.kam], kx = [0, 0, .05, -.05, 0, .025 * Math.sin(p * 5), 0][c.kam] * sw * (1 - 2 * p), my = G - HS * .45;
+    x.translate(cx + kx, my); x.scale(z, z); if (c.kam === 5) x.rotate(.014 * Math.sin(t * .8)); if (q.egik) x.rotate(q.egik * PI / 180 * (c.no % 2 ? 1 : -1)); x.translate(-cx, -my);
 
     const hiz = c.vur.some(v => /^(yuru|kos|sur|uc|tasi|dolas|eltut)$/.test(v.h) && v.t <= t) ? t - c.t : 0;
     // Şarkının resimleri. Sözü geçen, söylendiği anda belirir.
@@ -1377,19 +1515,31 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       const o = q.o[j]; if (!o) return;
       const ana = j === 0 && c.oz, bas = ana ? c.oz.t : c.t + .12 * j, k = kis((t - bas) / .55); if (k <= 0) return;
       const vurgu = ana ? 1.15 + .2 * Math.exp(-(t - bas) * 5) * Math.sin((t - bas) * 14) : 1, gel = 1 - yum(0, 1, k), yon = (c.no + j) % 3;
-      resimKoy(n, cx + o[0] * sw + (yon === 1 ? gel * 60 * Math.sign(o[0] || 1) : 0) - hiz * 7 * (j ? .5 : 1), G + o[1] * HS - (yon === 2 ? gel * 60 : 0), o[2] * HS * vurgu * (yon ? 1 : .6 + .4 * yum(0, 1, k)), k, (c.no + j) % 3, t);
+      resimKoy(n, cx + o[0] * sw + (yon === 1 ? gel * 60 * Math.sign(o[0] || 1) : 0) - hiz * 7 * (j ? .5 : 1), G + o[1] * HS - (yon === 2 ? gel * 60 : 0), o[2] * HS * (1 + .4 * yay) * vurgu * (yon ? 1 : .6 + .4 * yum(0, 1, k)), k, (c.no + j) % 3, t);
     });
     // Zemin çizgileri hareketle geriye akar.
     if (hiz) for (let i = 0; i < 7; i++) { const a = cx - sw + sar(i * sw * .3 - hiz * 190, sw * 2); kalem([[a, G + 3], [a + 24, G + 3]], TEBESIR.ak, 2, 1, .7 * solgun); }
-    const boy = q.h * HS, ayak = G - 2 + (q.f || 0) * HS, A0 = halBul(c, "a", t), B0 = halBul(c, "b", t);
+    // Nakaratta gökten tebeşir yıldızları süzülür.
+    if (c.nakarat && c.metin) for (let i = 0; i < 9; i++) { const u = sar(t * .22 + nk(i, c.no), 1), a = cx + (nk(i, 31) * 2 - 1) * sw + 14 * S1(t, 1.6, i); kalem(yildizN(a, G - HS * (1.02 - u), 4 + 5 * nk(i, 32), t + i), TEBESIR[RENK3[i % 3]], 1.7, 1, .8 * Math.sin(PI * u) * solgun); }
+    const enUz = c.iki ? Math.max(oto ? 1.52 : 0, ...c.vur.map(v => UZAK[v.h] ?? .82)) : 0, tam = q.h * HS * (1 + .16 * yay), boy = Math.min(tam, Math.max(tam * .55, c.iki && c.kare !== 2 ? sw * 1.96 / (enUz + (oto ? 1.3 : .55)) : tam)), ayak = G - 2 + (q.f || 0) * HS, A0 = halBul(c, "a", t), B0 = halBul(c, "b", t);
     let i = c.vur.length - 1; while (i > 0 && c.vur[i].t > t) i--;
-    const uz = h => UZAK[h] ?? .82, once = i ? uz(c.vur[i - 1].h) : .95, ara = (once + (uz(c.vur[i].h) - once) * yum(0, .5, t - c.vur[i].t)) * boy, dis = Math.min(ara, sw * 1.15);
+    const uz = h => oto ? Math.max(1.52, UZAK[h] ?? 0) :  UZAK[h] ?? 1.2 - .55 * c.yakin, once = i ? uz(c.vur[i - 1].h) : .95, ara = (once + (uz(c.vur[i].h) - once) * yum(0, .5, t - c.vur[i].t)) * boy, dis = Math.min(ara, sw * (oto ? 1.4 : 1.15));
     const mer = cx + (c.iki && Math.abs(q.x) > .4 ? Math.sign(q.x) * Math.min(Math.abs(q.x) * sw, Math.max(0, sw - dis * .5 - boy * .3)) : q.x * sw);
+    // Tek kişilik çekimde öteki ufukta görünür. Hikâye ilerledikçe yaklaşır, ayrılıkta arkasını dönüp gider.
+    if (!c.iki && /^[016]$/.test(c.kare) && !c.vur.some(v => /^(sur|kork|ayna|yaz|yemek|kalabalik|kapi|uyu|yat|yalniz|bat|yuz|tirman|bekle|uc)$/.test(v.h))) {
+      const a = c.tek === "b", yan2 = c.no % 2 ? -1 : 1, s = boy * (.26 + .3 * c.yakin), kacis = cekim.sonu === "ayrilik" && c.perde === 2, px = cx + yan2 * sw * (.86 - .12 * c.yakin + (kacis ? .1 * p : 0));
+      const d = { ...DURUS, ...(kacis ? OYNA.yuru(saat("yuru", t)) : c.perde === 0 ? OYNA.dur(t) : c.perde === 1 ? { ...OYNA.bak(t) } : { ...OYNA.dur(t), kA: [150, 175 + 22 * S1(saat("dans", t), 5)], goz: "mutlu" }) }, es = solgun;
+      solgun *= .55 + .3 * c.yakin; kisi(kalemlik(px, ayak - HS * .035 * (1 - c.yakin), s, (c.perde === 0 || kacis ? 1 : -1) * yan2), d, oyuncu[a ? 0 : 1]); solgun = es;
+    }
     // Kalabalık arkada, ufacık.
     if (c.vur.some(v => v.h === "kalabalik")) for (let n = 0; n < 7; n++) { const a = cx - sw * .9 + n * sw * .3; if ((c.iki ? [mer - dis / 2, mer + dis / 2] : [mer]).some(m => Math.abs(a - m) < boy * .2)) continue; const s = boy * (.42 + .1 * nk(n, 8)); const ck = kalemlik(a, G - 4 - (n % 2) * 10, Math.min(s, HS * .3), n % 2 ? 1 : -1); const y = -.05 * Math.abs(S1(t, 5, n)); ck(daireN(0, -.85 + y, .13), "ak", 2, true); ck([[0, -.72 + y], [0, -.35 + y]], RENK3[n % 3], 3.4, false); ck([[-.22, -.95 + y + .05 * S1(t, 5, n)], [0, -.62 + y], [.22, -.95 + y]], RENK3[n % 3], 2.4, false); ck([[-.1, 0], [0, -.35 + y], [.1, 0]], "ak", 2.4, false); }
     const koy = (kim, H0, px, yon) => {
       const s = boy * (H0.d.boy || 1), ters = H0.d.ters > .5 ? -1 : 1, c1 = kalemlik(px, ayak, s, yon * ters), d = { ...H0.d, x: H0.d.ters > .5 ? -H0.d.x : H0.d.x };
-      const arkada = H0.v && /^(salin|otur|tirman|kapi|dua|yalniz|parla|bekle|balon|semsiye|kucuk|guc)$/.test(H0.v.h), ek = k => { if (!H0.v || H0.k < .5 || !AKSESUAR[H0.v.h]) return; AKSESUAR[H0.v.h](c1, k, t, H0.u, kim === "b" && c.iki ? 1 : 0, (a, b, e) => resimKoy(c.nesne[0], px + a * s * yon * ters, ayak + b * s, e * s, 1, c.no % 3, t)); if (H0.v.eksi) carpi(c1, k.bas[0] + .3, k.bas[1] - .22, .075, kis((t - H0.v.t) * 2.5)); };
+      const arkada = H0.v && /^(salin|otur|tirman|kapi|dua|yalniz|parla|bekle|balon|semsiye|kucuk|guc)$/.test(H0.v.h), ek = k => { if (!H0.v || H0.k < .5 || !AKSESUAR[H0.v.h] && !oto) return;
+        // İkisi aynı şeyi yapıyorsa eşya ortaktır: tek balon, tek fotoğraf, tek araba.
+        if (kim === "b" && c.iki && H0.v.kim === "ab" && /^(dusun|ruya|foto|tut|uzan|bekle|semsiye|yemek|ayna|yaz|kork|sur|kapi|konus|evet|hayir)$/.test(H0.v.h)) return;
+        if (oto && arabaEsya(H0.v.h, c1, k, t)) return;
+        (AKSESUAR[H0.v.h] || (() => {}))(c1, k, /^(uyu|dusun|ruya|bekle|balon|agla|yagmur|semsiye|kork|parla)$/.test(H0.v.h) ? t : saat(H0.v.h, t), H0.u, kim === "b" && c.iki ? 1 : 0, (a, b, e) => resimKoy(c.nesne[0], px + a * s * yon * ters, ayak + b * s, e * s, 1, c.no % 3, t)); if (H0.v.eksi) carpi(c1, k.bas[0] + .3, k.bas[1] - .22, .075, kis((t - H0.v.t) * 2.5)); };
       if (arkada) { const e = solgun, kk = kisiYer(d); ek(kk); solgun = e; kisi(c1, d, oyuncu[kim === "a" ? 0 : 1]); }
       else ek(kisi(c1, d, oyuncu[kim === "a" ? 0 : 1]));
     };
@@ -1398,7 +1548,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       m([[.03, -1], [-.02, -.66], [.025, -.33], [-.015, 0]], "sari", 3, false);
     } else if (c.iki) {
       // Sarılırken önde duran öndekini örter.
-      koy("b", B0, mer + dis / 2, -1); koy("a", A0, mer - dis / 2, 1);
+      const ayniYon = (oto ? /^(sur|yuru|kos|zipla|dolas|eltut|tasi|uc|sarki|git)$/ : /^(sur|semsiye)$/).test(c.vur[i].h) && B0.v; koy("b", B0, mer + dis / 2, ayniYon ? 1 : -1); koy("a", A0, mer - dis / 2, 1);
     } else koy(c.tek === "b" ? "b" : "a", c.tek === "b" ? B0 : A0, mer, q.x > .2 ? -1 : q.x < -.2 ? 1 : c.no % 2 ? 1 : -1);
     if (q.iris) {
       // Eski film: sahne yuvarlağın içinde kalır.
@@ -1411,7 +1561,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
   const GEC = .42;
   function klip(t, gor) {
     let i = cekim.findLastIndex(c => c.t <= t); if (i < 0) i = 0;
-    const c = cekim[i], e = cekim[i - 1], G = yerG(), HS = Math.min(G - Math.max(34, H * .06), 560), sw = Math.min(W * .5 - 6, HS * 1.35), u = e ? kis((t - c.t) / GEC) : 1, k = yum(0, 1, u), es = solgun;
+    const c = cekim[i], e = cekim[i - 1], G = yerG(), HS = Math.min(G - Math.max(34, H * .06), 620, W * 1.18), sw = Math.min(W * .5 - 6, HS * (1.35 + .6 * yum(1.05, 1.6, W / H))), u = e ? kis((t - c.t) / GEC) : 1, k = yum(0, 1, u), es = solgun;
     x.save(); x.beginPath(); x.rect(0, 0, W, G + 9); x.clip();
     const katman = (q, zam, f) => { x.save(); f(); solgun = es * gor * (katman.a ?? 1); cekimCiz(q, zam, G, HS, sw); x.restore(); };
     const yap = (q, zam, a, f = () => {}) => { if (a <= .02) return; katman.a = a; katman(q, zam, f); }, buyut = s => () => { x.translate(cx, G - HS * .5); x.scale(s, s); x.translate(-cx, -(G - HS * .5)); };
@@ -1429,7 +1579,8 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
   function dunyaCiz(o) {
     if (arka.width !== tuval.width || arka.height !== tuval.height) { arka.width = tuval.width; arka.height = tuval.height; arkaTaze = -1; }
     const no = Math.floor(zaman * 5);
-    if (no === arkaTaze && gokZ >= 1 && zemZ >= 1) return;
+    if (no === arkaTaze && gokZ >= 1 && zemZ >= 1 && sahneG === arkaG) return;
+    arkaG = sahneG;
     arkaTaze = no;
     x = arkaX;
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = "source-over"; x.clearRect(0, 0, arka.width, arka.height);
@@ -1441,11 +1592,11 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     GOK[gok](c, zaman, adet);
     // Oyuncuların arkası sakin kalır.
     x.globalCompositeOperation = "destination-out"; x.globalAlpha = 1;
-    { const a = Math.min(W * .46, G * .8), q = x.createRadialGradient(0, 0, .35, 0, 0, 1); q.addColorStop(0, "rgba(0,0,0,.7)"); q.addColorStop(1, "rgba(0,0,0,0)"); x.save(); x.translate(cx, G * .62); x.scale(a, G * .5); x.fillStyle = q; x.fillRect(-1, -1, 2, 2); x.restore(); }
+    { const a = Math.min(W * .46, G * .8), q = x.createRadialGradient(0, 0, .35, 0, 0, 1); q.addColorStop(0, cekim.tema ? "rgba(0,0,0,.25)" : "rgba(0,0,0,.7)"); q.addColorStop(1, "rgba(0,0,0,0)"); x.save(); x.translate(cx, G * .62); x.scale(a, G * .5); x.fillStyle = q; x.fillRect(-1, -1, 2, 2); x.restore(); }
     x.globalCompositeOperation = "source-over";
     tohum = 60000; p = zemZ;
     // Ufku olan yerler oyuncuların ayağından başlar. Ötekiler sayfanın dibinde durur, araya düz bir yer çizgisi çekilir.
-    const ufuk = /^(deniz|yol|oda|sahne|uzay|ray|kiyi|col|tepe)$/.test(zemin);
+    const ufuk = UFUK.test(zemin);
     if (!ufuk) c(Array.from({ length: 13 }, (_, i) => [W * i / 12, G + 3 + 3 * Math.sin(i * 1.7)]), "ak", 2.6, true, 0);
     ZEMIN[zemin](c, zaman, ufuk ? G - (zemin === "oda" ? 6 : zemin === "sahne" ? 22 : 0) : H - Math.max(96, H * .16));
     x = asil;
@@ -1503,7 +1654,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     zaman += dt;
     // Şarkı çalmıyorsa, duruyorsa, başındaysa ya da sonundaysa Rude.
     const o = sirada === undefined ? yerOku() : null, t = o && !o.dur ? o.t + ONCE : null;
-    const hedef = t == null || t < plan.bas || t > Math.max(plan.soz + 5, o.son - 13) ? RUDE : KISI;
+    const hedef = t == null || t < plan.bas || t > Math.max(plan.soz + 3, Math.min(plan.soz + 10, o.son - 5), o.son - 13) ? RUDE : KISI;
     suan = t;
     cikis = kis(cikis + dt / .9);
     akis = kis(akis + dt / 1.5);
@@ -1514,6 +1665,12 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     video = kis(video + (yeni === KISI && akis > .82 ? dt / .4 : yeni === RUDE ? -dt / .35 : 0));
     // Çekimin yeri değişince gökyüzü ya da zemin yeni baştan çizilir.
     const ck = t == null ? null : cekim.findLast(c => c.t <= t) || cekim[0];
+    if (o?.ses && o.ses.bant) ritim = ritimBul(o.ses); else if (o) ritim = null;
+    // Sözsüz çekim başlarken müziğe bakılır: coşkuluysa canlı hali oynanır.
+    if (ck?.hal && !ck.secildi) { ck.secildi = true; Object.assign(ck, ck.hal[ck.hal.length > 1 && (ritim ? ritim.guc(t) : .4) > .55 ? 1 : 0]); }
+    // Söz yokken sahne aşağı doğru büyür, söz gelmeden az önce yerini ona bırakır.
+    const on = t == null ? null : cekim.findLast(c => c.t <= t + .45) || cekim[0], konusuyor = yaziYeri.classList.contains("acik"), bos = on && ck && !on.metin && !ck.metin && !konusuyor && hedef === KISI ? 1 : 0;
+    sahneG = bos > sahneG ? Math.min(bos, sahneG + dt / .9) : Math.max(bos, sahneG - dt / .45);
     if (ck) { if (yer[0] !== ck.gok) { yer = [ck.gok, yer[1]]; gokZ = 0; } if (yer[1] !== ck.zemin) { yer = [yer[0], ck.zemin]; zemZ = 0; } }
     if (!dunya) gokZ = zemZ = 0;
     gokZ = kis(gokZ + dt / 1.1); zemZ = kis(zemZ + dt / .9);
@@ -1530,7 +1687,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
   function ciz(h) {
     const k = kutu.getBoundingClientRect(), yz = yaziYeri.getBoundingClientRect();
     W = innerWidth; H = innerHeight;
-    const o = Math.min(devicePixelRatio || 1, 2, Math.sqrt(3e6 / (W * H))), w = Math.round(W * o), b = Math.round(H * o);
+    const o = Math.min(devicePixelRatio || 1, yorgun ? 1.25 : 2, Math.sqrt(3e6 / (W * H))), w = Math.round(W * o), b = Math.round(H * o);
     if (tuval.width !== w || tuval.height !== b) { tuval.width = w; tuval.height = b; }
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.globalCompositeOperation = "source-over";
@@ -1551,6 +1708,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     // Gezegenin arkasında kalan halka görünmez, yazının arkası boşalır.
     // Söz, ortadaki resimle sayfanın dibindeki çizgiler arasındaki boşlukta durur.
     const ust = yz.top + 8, alt = Math.max(ust + 70, H * .8);
+    if (video > 0 && cekim.length && W < H * .8 && sahneG < .98) { const ck = cekim.findLast(c => c.t <= klipAn) || cekim[0], es = solgun; if (UFUK.test(ck.zemin)) { solgun = video * (1 - cikan) * (1 - sahneG) * .8; tohum = 190000; cizim.slice(0, 3).forEach((_, j) => resimKoy((ck.no + j + 1) % cizim.length, W * (.18 + .32 * j), H * .895 + 5 * Math.sin(zaman * 1.3 + j * 2), Math.min(W * .085, H * .05), kis((klipAn - ck.t - j * .15) / .6), (ck.no + j) % 3, zaman)); solgun = es; } }
     if (video > 0 && cekim.length) { if (suan != null) klipAn = suan; klip(klipAn, video * (1 - cikan)); }
     x.globalAlpha = 1;
     x.globalCompositeOperation = "destination-out";
@@ -1581,7 +1739,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     if (!acik && !yol && sirada === undefined) { calisiyor = false; tuval.hidden = true; document.body.classList.remove("sahne", "tebesir"); return; }
     requestAnimationFrame(kare);
     // Elle çizilmiş gibi, saniyede 15 kare. Telefonu da yormaz.
-    if (s - once < 62) return;
+    if (s - once < (yorgun > 1 ? 92 : 62)) return;
     const dt = Math.min(.12, (s - once) / 1000);
     once = s;
     // Sıradaki şarkıya Rude iken geçilir, resim yarıda kesilmez.
@@ -1589,7 +1747,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       satirlar = sirada; gokZ = zemZ = video = 0;
       sirada = undefined;
       plan = sozPlani(satirlar || [], siradaCizim); cizim = siradaCizim; ortam = siradaOrtam; dunya = dunyaZ = 0;
-      cekim = ortam ? cekimPlani(satirlar || [], cizim, ortam, plan.bas) : []; oyuncu = ortam && gorunusKur(cizim.map(k => k[0]).join("") + ortam.join(""));
+      cekim = ortam ? cekimPlani(satirlar || [], cizim, ortam, plan.bas) : []; oyuncu = ortam && gorunusKur(cizim.map(k => k[0]).join("") + ortam.join("")); if (cekim.tema === "araba") { oyuncu[0].araba = 1; oyuncu[1].araba = 2; }
       if (!yol) g = 0;
       eski = yeni = RUDE; cikis = akis = 1; satir = -1; yazi = giden = null;
     }
@@ -1600,7 +1758,11 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     document.body.classList.toggle("sahne", yol > .2);
     document.body.classList.toggle("tebesir", yeni === RUDE);
     adim(dt);
+    const bas = performance.now();
     ciz(h);
+    // Cihaz zorlanıyorsa önce çözünürlük, sonra kare sayısı düşer.
+    sayac += ((performance.now() - bas) - sayac) * .04;
+    if (yorgun < 2 && sayac > 30) { yorgun++; sayac = 16; }
   }
   const uyan = () => { if (!calisiyor) { calisiyor = true; requestAnimationFrame(kare); } };
   tuval.hidden = true;
