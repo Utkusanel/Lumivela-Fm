@@ -1363,7 +1363,8 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     return { d: k < 1 ? karisim(al(i - 1)[0], d, k) : d, v, u, k };
   }
   function cekimCiz(c, t, G, HS, sw) {
-    const q = KARE[c.kare], sure = Math.max(1, c.son - c.t), p = kis((t - c.t) / sure), yas = t - c.t;
+    // Başın üstünde ya da elde büyük eşya varsa yakın çekim onu keser, orta çekime geçilir.
+    const genis = c.vur.some(v => /^(dusun|ruya|foto|salin|semsiye|bekle|balon|tirman|guc|uzan|sur|kapi|ayna|kork|uyu|yat|yuz|bat|dua|yalniz|kalabalik|kucuk|otur|cicek|yaz|yemek)$/.test(v.h)), q = KARE[c.kare === 2 && genis ? 1 : c.kare], sure = Math.max(1, c.son - c.t), p = kis((t - c.t) / sure), yas = t - c.t;
     tohum = 120000 + c.no * 400;
     x.save();
     // Kamera: yaklaşır, uzaklaşır ya da kayar.
