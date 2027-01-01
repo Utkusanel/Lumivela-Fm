@@ -930,13 +930,15 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
   // --- Sözler: harf harf yazılır. ---
   const duz = k => k.toUpperCase().replace(/[’‘`´]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/…/g, "...").normalize("NFD");
   const harfler = k => { const c = []; for (const h of duz(k)) if (ISARET[h]) c.at(-1)?.is.push(...ISARET[h]); else if (/\p{M}/u.test(h)) continue; else c.push({ h, is: [], en: HARF[h]?.en ?? (/[\u3000-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(h) ? 1 : .6) }); return c; };
-  const ARA = .17, BOSLUK = .5;
+  const ARA = .17, BOSLUK = .5, ONCE = .5;
   function satirKur(no) {
     const s = satirlar[no], sure = Math.min(6, (satirlar[no + 1]?.t ?? s.t + 5) - s.t);
     if (!s.metin) return null;
     // Boşluksuz dillerde satır her yerden bölünebilir.
     const kel = s.metin.trim().split(/\s+/).flatMap(k => /[\u3040-\u9fff]/.test(k) ? k.match(/.{1,2}/gu).map((h, i, l) => ({ h, bit: i < l.length - 1 })) : [{ h: k, bit: false }]), bosluk = kel.map(k => k.bit ? ARA : BOSLUK), kl = kel.map(k => harfler(k.h)), en = k => k.reduce((t, h) => t + h.en + ARA, -ARA);
-    return { bas: s.t, son: null, sure, no, kel: kl, bosluk, en: kl.map(en), yer: null };
+    // Yazı sesin önünden gider: süresi sözün uzunluğundan gelir, sonraki satıra kadarki boşluğa yayılmaz.
+    const yazim = Math.min(sure * .55, .15 + kl.flat().reduce((a, h) => a + (h.en === 1 ? .11 : .045), 0));
+    return { bas: s.t, son: null, yazim, no, kel: kl, bosluk, en: kl.map(en), yer: null };
   }
   // Alana sığan en iri boyu veren bölünme.
   function dizle(y, gen, yuk, enb) {
@@ -961,7 +963,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       for (const i of l) {
         for (const h of y.kel[i]) {
           const q = nk(y.no * 31 + no, 5), q2 = nk(y.no * 17 + no, 8), o = (q - .5) * .2, s = b * (.9 + .2 * q2), ox = px + h.en * b / 2, oy = ilk + j * sy + b * (.5 + (q2 - .5) * .17), renk = TEBESIR[["sari", "mavi", "kizil"][(y.no + i) % 3]];
-          const p = kis((gecen - no / adet * y.sure * .7) / .32), yaz = (n, f) => kalem(n.map(m => { const a = (m[0] - h.en / 2) * s, c = (m[1] - .5) * s; return [ox + a * Math.cos(o) - c * Math.sin(o), oy + a * Math.sin(o) + c * Math.cos(o)]; }), renk, Math.max(2.6, b * .112), f, alfa, .75), golge = (n, f) => kalem(n.map(m => { const a = (m[0] - h.en / 2) * s, c = (m[1] - .5) * s; return [ox + b * .075 + a * Math.cos(o) - c * Math.sin(o), oy + b * .08 + a * Math.sin(o) + c * Math.cos(o)]; }), "#55606e", Math.max(2, b * .1), f, alfa * .9, .75);
+          const p = kis((gecen - no / adet * y.yazim) / .2), yaz = (n, f) => kalem(n.map(m => { const a = (m[0] - h.en / 2) * s, c = (m[1] - .5) * s; return [ox + a * Math.cos(o) - c * Math.sin(o), oy + a * Math.sin(o) + c * Math.cos(o)]; }), renk, Math.max(2.6, b * .112), f, alfa, .75), golge = (n, f) => kalem(n.map(m => { const a = (m[0] - h.en / 2) * s, c = (m[1] - .5) * s; return [ox + b * .075 + a * Math.cos(o) - c * Math.sin(o), oy + b * .08 + a * Math.sin(o) + c * Math.cos(o)]; }), "#55606e", Math.max(2, b * .1), f, alfa * .9, .75);
           tohum = 20000 + y.no * 97 + no * 9;
           const H1 = HARF[h.h];
           if (H1) { H1.yol.forEach((m, k) => golge(m.egri ? egri(m.n) : m.n, kis(p * (H1.yol.length + h.is.length) - k))); H1.yol.forEach((m, k) => yaz(m.egri ? egri(m.n) : m.n, kis(p * (H1.yol.length + h.is.length) - k))); h.is.forEach((m, k) => yaz(egri(m.map(n => [n[0] + h.en / 2, n[1]])), kis(p * (H1.yol.length + h.is.length) - H1.yol.length - k))); }
@@ -976,7 +978,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
   function adim(dt) {
     zaman += dt;
     // Şarkı çalmıyorsa, duruyorsa, başındaysa ya da sonundaysa Rude.
-    const o = sirada === undefined ? yerOku() : null, t = o && !o.dur ? o.t + .35 : null;
+    const o = sirada === undefined ? yerOku() : null, t = o && !o.dur ? o.t + ONCE : null;
     const hedef = t == null || t < plan.bas || t > Math.max(plan.soz + 5, o.son - 13) ? RUDE : plan.plan.findLast(p => p.t <= t) || RUDE;
     cikis = kis(cikis + dt / .9);
     akis = kis(akis + dt / 1.5);
