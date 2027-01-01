@@ -391,7 +391,7 @@ function orguAc() {
   if (sozlu !== calan.url + soz) {
     const url = calan.url;
     sozlu = url + soz;
-    sahne.sozler(sozOku(soz), cizimBul(calan, yayin.sarkilar), ortamBul(calan, yayin.sarkilar), () => muzik.loop || degisiyor || calan?.url !== url ? null : { t: muzik.currentTime, son: sesSonu(), dur: muzik.paused, ses: analizNo === sarkiNo ? analiz : null });
+    sahne.sozler(sozOku(soz), cizimBul(calan, yayin.sarkilar), ortamBul(calan, yayin.sarkilar), () => muzik.loop || degisiyor || calan?.url !== url ? null : { t: muzik.currentTime, son: sesSonu(), dur: muzik.paused, ses: analizNo === sarkiNo ? analiz : null }, calan.yonet);
   }
   sahne.ac(true);
 }
