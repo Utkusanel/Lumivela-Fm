@@ -88,10 +88,10 @@ window.cekirdek = (() => {
       return {
         radyo_adi: ayar.radyo_adi,
         aralik: Math.max(1, Math.floor(sayi(ayar.kac_sarkida_bir_anons, 1))),
-        sarkilar: sarkilar.map(({ ad, url, notlar = [], zambak = false, takanaka = false, evren = false, mod = "" }) => {
+        sarkilar: sarkilar.map(({ ad, url, notlar = [], zambak = false, takanaka = false, evren = false, mod = "", soz = "" }) => {
           const i = ad.indexOf(" - "), isim = String(ayar.dinleyici || "").trim();
           notlar = notlar.filter(n => isim || !n.includes("{isim}")).map(n => n.replaceAll("{isim}", isim));
-          return i < 0 ? { ad: yalin(ad), sanatci: "", url, notlar, zambak, takanaka, evren, mod } : { ad: yalin(ad.slice(i + 3)), sanatci: ad.slice(0, i), url, notlar, zambak, takanaka, evren, mod };
+          return i < 0 ? { ad: yalin(ad), sanatci: "", url, notlar, zambak, takanaka, evren, mod, soz } : { ad: yalin(ad.slice(i + 3)), sanatci: ad.slice(0, i), url, notlar, zambak, takanaka, evren, mod, soz };
         }),
       };
     },

@@ -845,7 +845,7 @@ function rudeKur(tuval) {
       cokme.z += cokme.hiz * dt / 2;
     }
   }
-  let hedef = 0, kalpAni = -1, zambakYol = 0, zambakAcik = false, zaman = 4, once = performance.now();
+  let gizli = 0, hedef = 0, kalpAni = -1, zambakYol = 0, zambakAcik = false, zaman = 4, once = performance.now();
   const ara = (a, b, x) => a + (b - a) * Math.min(1, Math.max(0, x)) ** 2 * (3 - 2 * Math.min(1, Math.max(0, x)));
 
   // Küre arada bir hafifçe uzar, sonra yumuşakça yaylanıp geri toplanır.
@@ -977,7 +977,9 @@ function rudeKur(tuval) {
     // Rude yerinden oynamaz, bütün hareket kendi küresinin içindedir. Yalnızca yanlış şifrede titrer.
     const titre = sakin || d.A < .02 ? 0 : d.A ** 2 * .7;
     tuval.style.transform = titre ? `translate(${(titre * Math.sin(s * .071)).toFixed(2)}%,${(titre * Math.sin(s * .093)).toFixed(2)}%)` : "";
-    ciz();
+    // Söz sahnesi açıkken Rude görünmez, çizmek boşuna telefonu ısıtır.
+    gizli = document.body.classList.contains("sahne") ? gizli + dt : 0;
+    if (gizli < .9) ciz();
     requestAnimationFrame(kare);
   }
   function sifirla() { kalpAni = -1; Object.assign(d, { K: 0, G: 0, J: -1 }); }
@@ -1008,6 +1010,8 @@ function rudeKur(tuval) {
     evren(acik, oku) { evrenHedef = acik ? 1 : 0; if (oku) yerOku = oku; },
     // Birazdan açacaksa iplikleri önceden örmeye başlar.
     zambakOr(hangi = "zambak") { istenen = hangi; orulsun = true; },
+    // Sahne, Rude'un rengini ve müziğe verdiği tepkiyi buradan alır.
+    hal: () => ({ T: d.T, U: d.U, M: d.M, E: d.E, ton, kalp: kalpAni >= 0 }),
     kalp() { hedef = 1; kalpAni = performance.now(); },
     sus() { hedef = 0; },
   };

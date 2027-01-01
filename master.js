@@ -2,7 +2,7 @@
 // Kişilerin eklediği şarkılar bu sayfa açılınca Firebase'den depoya taşınır.
 // Kişiler ve şarkılar burada şifrelenip GitHub deposuna kaydedilir. Yazılar ve durum Firebase üzerinden gelir.
 window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, yaziYolla, durumOku, durumMetni, an, b64, bayt, gizle, gizleHam, turet, coz, cik, don, ek }) => {
-  const { rastgele, oge, dugme, silDugmesi, alanlar, kimeSec, DUYGULAR, TUR, secici } = panel;
+  const { rastgele, oge, dugme, silDugmesi, alanlar, kimeSec, DUYGULAR, TUR, secici, calinir } = panel;
   const DEPO = `https://api.github.com/repos/${location.hostname.split(".")[0]}/${location.pathname.split("/")[1]}`;
   const SAKLA = "lumivela-fm-github";
   const json = b => JSON.parse(new TextDecoder().decode(b));
@@ -96,6 +96,31 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
     }
   }
 
+  // Şarkının özgün, zamanlı sözlerini açık söz arşivi LRCLIB'den alır. Arşive yalnızca sanatçı ve şarkı adı gider.
+  // Süresi tutmayan kayıt başka bir sürüm ya da başka bir şarkıdır, alınmaz. Bulunamazsa "".
+  async function sozBul(ad, sure) {
+    const sade = s => (s || "").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/ı/g, "i").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const i = ad.indexOf(" - "), sanatci = i < 0 ? "" : ad.slice(0, i), sarki = ad.slice(i < 0 ? 0 : i + 3), kisa = sarki.replace(/\s*[([][^)\]]*[)\]]/g, "").trim() || sarki;
+    if (!sanatci && !sure) return "";
+    const benzer = k => { const x = sade(k.artistName), y = sade(sanatci); return !y || x.includes(y) || y.includes(x) || x.split(" ").some(w => w.length > 3 && y.includes(w)); };
+    const uzak = k => sure ? Math.abs(k.duration - sure) : sade(k.trackName) === sade(kisa) ? 0 : 2;
+    for (const a of new Set([kisa, sarki])) {
+      const c = await fetch("https://lrclib.net/api/search?" + new URLSearchParams({ track_name: a, ...(sanatci ? { artist_name: sanatci } : {}) }), { signal: AbortSignal.timeout(12000), credentials: "omit" });
+      if (!c.ok) throw new Error("Söz arşivi açılmadı");
+      const k = (await c.json()).filter(k => k.syncedLyrics && !k.instrumental && benzer(k) && uzak(k) <= 3).sort((a, b) => uzak(a) - uzak(b))[0];
+      if (k) return k.syncedLyrics;
+    }
+    return "";
+  }
+  // Yeni eklenen ya da adı düzelen şarkının sözü kayıt sırasında kendiliğinden gelir. Arşive ulaşılamazsa sonraki kayıtta yeniden denenir.
+  const sozleriBul = l => Promise.all(l.filter(s => s.sozAd !== s.ad).slice(0, 12).map(async s => {
+    try {
+      const soz = await sozBul(s.ad, s.sure);
+      s.sozAd = s.ad;
+      if (soz || s.soz === undefined) s.soz = soz;
+    } catch { /* Söz gelmese de şarkı kaydedilir. */ }
+  }));
+
   // Şarkı listesini depodaki son halinden okuyup değiştirir. is(): { veri, liste, dosyalar, kasa } üzerinde çalışır.
   let sarkilar = [];
   const sarkiKaydet = is => kaydet("Şarkılar güncellendi", async (yeni, oku) => {
@@ -104,6 +129,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
     if (!veri) throw new Error("Şarkı listesi depoda bulunamadı.");
     const dosyalar = { [eski]: null }, ad = rastgele() + ".bin";
     is({ veri, liste, dosyalar, kasa: yeni });
+    await sozleriBul(veri.sarkilar);
     liste["/veri/liste.json"] = [ad, "application/json"];
     dosyalar["veri/" + ad] = await gizle(veri, K);
     dosyalar["veri/liste.bin"] = await gizle(liste, K);
@@ -273,6 +299,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
       }
       if (s.zambak) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "Zambak açar" }));
       if (s.takanaka) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "Takanaka'nın pandası" }));
+      if (s.soz && !s.zambak && !s.takanaka && !s.evren) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "Sözleri sayfaya çizilir" }));
       if (s.evren) li.firstChild.append(Object.assign(document.createElement("p"), { textContent: "İkimizin şarkısı" }));
       li.append(form);
       return li;
@@ -295,15 +322,16 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
       const K = await al(bayt(kasa.icerik));
       for (const s of yeni) {
         const veri = await ek.sesOku(s);
-        await coz(veri, K);   // Bozuk dosya depoya girmesin.
+        const sure = await calinir(new Blob([await coz(veri, K)], { type: TUR[s.url.split(".").pop()] }));   // Bozuk dosya depoya girmesin.
+        s.sure = +sure > 1 ? sure : 0;
         s.sha = (await yolla("/git/blobs", { content: b64(veri), encoding: "base64" })).sha;
       }
       await sarkiKaydet(x => {
         for (const url of silinen) cikar(x, url);
-        for (const { ad, url, ekleyen, mod, sha } of yeni) {
+        for (const { ad, url, ekleyen, mod, sha, sure } of yeni) {
           if (x.veri.sarkilar.some(s => s.url === url)) continue;
           const [no, uz] = url.split("/").pop().split(".");
-          x.veri.sarkilar.push({ ad, url, notlar: [], zambak: false, mod, ekleyen });
+          x.veri.sarkilar.push({ ad, url, notlar: [], zambak: false, mod, ekleyen, sure });
           x.liste[url] = [no + ".bin", TUR[uz]];
           x.dosyalar[`veri/${no}.bin`] = { sha };
         }
@@ -343,7 +371,7 @@ window.masterAc = ({ kasa, kasaYolu, kasaAnahtari, kisiler, degisti, canliIste, 
       await sarkiKaydet(({ veri, liste, dosyalar, kasa: k }) => {
         for (const s of eklenen) {
           const no = rastgele(), url = `/veri/muzik/${no}.${s.uz}`;
-          veri.sarkilar.push({ ad: s.ad, url, notlar: s.notlar, zambak: s.zambak, takanaka: s.takanaka, evren: s.evren, mod: s.mod });
+          veri.sarkilar.push({ ad: s.ad, url, notlar: s.notlar, zambak: s.zambak, takanaka: s.takanaka, evren: s.evren, mod: s.mod, sure: s.sure });
           ozelNotYaz(k, url, s.ozel);
           liste[url] = [no + ".bin", TUR[s.uz]];
           dosyalar[`veri/${no}.bin`] = { sha: s.sha };

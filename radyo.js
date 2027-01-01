@@ -218,7 +218,7 @@ function notuHazirla() {
   sarkiNotu = n.length ? n[i % n.length] : null;
   notSira.set(calan.url, i + 1);
   if (orulu(calan)) rude.zambakOr(orulu(calan));
-  else rude.zambak(false);
+  else { rude.zambak(false); sozKapa(); }
 }
 
 // Sitede şarkı eklenince, silinince ya da notu değişince çağrılır. Çalan şarkı kesilmez.
@@ -230,7 +230,7 @@ window.listeYenilendi = async () => {
   for (const s of yeni) if (!eski.has(s.url)) kuyruk.splice(Math.min(1, kuyruk.length) + Math.floor(Math.random() * kuyruk.length), 0, s);
   if (calan && bul.has(calan.url)) {
     calan = bul.get(calan.url);
-    if (!muzik.loop) { rude.zambak(!!orulu(calan), orulu(calan) || undefined); rude.evren(calan.evren); if (calan.mod) rude.sarki(calan.url, null, calan.mod); }
+    if (!muzik.loop) { orguAc(); rude.evren(calan.evren); if (calan.mod) rude.sarki(calan.url, null, calan.mod); }
   }
   window.menuYenile?.();
   durumYaz();
@@ -368,6 +368,44 @@ async function analizEt() {
 }
 // Şarkıda Rude'un döneceği hal.
 const orulu = s => s.zambak ? "zambak" : s.takanaka ? "takanaka" : "";
+// Sözü olan şarkıda ilk sözden az önce sözler bütün sayfaya yayılır. Uzun enstrümantalde ve şarkının sonunda Rude'a toplanır.
+const sahne = sahneKur($("sahne"), $("rude"), $("yazi"), rude.hal);
+let sozlu = null, sozBolum = [];
+function sozKapa() {
+  if (sozlu) sahne.sozler(null);
+  sahne.ac(false);
+  sozlu = null;
+  sozBolum = [];
+}
+function orguAc() {
+  rude.zambak(!!orulu(calan), orulu(calan) || undefined);
+  // Zambak, panda ve ikimizin şarkısı kendi sahnesindedir, sözler onlara karışmaz.
+  const soz = orulu(calan) || calan.evren ? "" : calan.soz;
+  if (!soz) return sozKapa();
+  if (sozlu !== calan.url + soz) {
+    const url = calan.url, satirlar = sozOku(soz);
+    sozlu = url + soz;
+    sozBolum = [];
+    satirlar.forEach((s, i) => {
+      if (!s.metin) return;
+      const bas = s.t - 3.5, son = Math.min(satirlar[i + 1]?.t ?? 1e9, s.t + 8) + 3, b = sozBolum.at(-1);
+      if (b && bas - b[1] < 12) b[1] = son; else sozBolum.push([bas, son]);
+    });
+    sahne.sozler(satirlar, () => muzik.loop || degisiyor || calan?.url !== url ? null : muzik.currentTime);
+  }
+  sozBak();
+}
+function sozBak() {
+  if (!sozlu || muzik.loop || degisiyor) return;
+  const t = muzik.currentTime;
+  sahne.ac(sozBolum.some(([a, b]) => t >= a && t < b) && t < sesSonu() - 3);
+}
+setInterval(sozBak, 400);
+// Sahne açıkken düğmeler gizlidir. Dokununca, fare oynayınca ya da klavyeyle gelince 4 saniye görünür, müzik duruyorken, menüde ve not yazarken kalır.
+let uyanik = 0;
+const uyandir = () => { uyanik = performance.now() + 4000; document.body.classList.add("uyanik"); };
+["pointerdown", "pointermove", "keydown", "focusin", "input"].forEach(o => addEventListener(o, uyandir, { passive: true }));
+setInterval(() => { document.body.classList.toggle("uyanik", muzik.paused || performance.now() < uyanik || !$("menu").hidden || !$("fisilti").hidden); }, 300);
 // İkimizin şarkısında küreler çalan yere göre ayrılır ve kavuşur. Şarkı değişirken Rude tektir.
 rude.evren(false, () => muzik.loop || degisiyor || !(muzik.duration > 0) ? null : [muzik.currentTime, sesSonu()]);
 let vurusKare = 0;
@@ -674,7 +712,7 @@ function caliyorOldu() {
   hata = 0;
   if (duraklatildi) duraklatildi = false;
   // İşaretli şarkı çalarken Rude şarkı bitene kadar zambak ya da Takanaka'nın pandasıdır.
-  if (!muzik.loop) { rude.zambak(!!orulu(calan), orulu(calan) || undefined); rude.evren(calan.evren); }
+  if (!muzik.loop) { orguAc(); rude.evren(calan.evren); }
   if (susuyor) { susuyor = false; konus(); }
   durumYaz();
   yerYaz();

@@ -120,7 +120,7 @@ window.panel = (() => {
   const TUR = { mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", opus: "audio/ogg", wav: "audio/wav", flac: "audio/flac" };
   const calinir = d => new Promise(r => {
     const a = new Audio(), u = URL.createObjectURL(d), bit = x => { clearTimeout(z); URL.revokeObjectURL(u); r(x); }, z = setTimeout(bit, 5000, true); // Bazı telefonlar dokunulmadan sesi açmaz: cevap gelmezse dosya kabul edilir.
-    a.onloadedmetadata = () => bit(true); a.onerror = () => bit(false); a.preload = "metadata"; a.src = u;
+    a.onloadedmetadata = () => bit(a.duration || true); a.onerror = () => bit(false); a.preload = "metadata"; a.src = u;
   });
   // Dosya seçme alanı. zambak null ise zambak seçeneği çıkmaz. secilen() seçilenleri verir, bosalt() temizler, cikar(dosya) birini çıkarır.
   function secici({ dosya, liste, yolla, durum, zambak, kisiler = () => [] }) {
@@ -142,10 +142,11 @@ window.panel = (() => {
       durum.textContent = "Dosyalara bakılıyor";
       for (const d of dosyalar) {
         const uz = d.name.split(".").pop().toLowerCase();
+        let sure;
         if (!TUR[uz]) atlanan.push(d.name + " (ses dosyası değil)");
         else if (d.size > 25 * 1048576) atlanan.push(d.name + " (25 MB'tan büyük)");
-        else if (!await calinir(d)) atlanan.push(d.name + " (bozuk ya da çalınamıyor)");
-        else secilen.push({ dosya: d, uz, alan: alanlar(d.name.normalize("NFC").slice(0, -uz.length - 1).trim(), [], zambak, "", false, kisiler()) });
+        else if (!(sure = await calinir(d))) atlanan.push(d.name + " (bozuk ya da çalınamıyor)");
+        else secilen.push({ dosya: d, uz, sure: +sure > 1 ? sure : 0, alan: alanlar(d.name.normalize("NFC").slice(0, -uz.length - 1).trim(), [], zambak, "", false, kisiler()) });
       }
       // Şarkılar sırayla dinlenir. Beklemeden de eklenebilir, o zaman duygusu seçilmemiş kalır.
       // Model yaklaşık 50 MB, yalnızca master'da iner. Dinleyicinin mobil verisine dokunmaz.
@@ -155,5 +156,5 @@ window.panel = (() => {
     };
     return { secilen: () => secilen, bekle: () => sira, bosalt() { secilen = []; secileniCiz(); }, cikar(d) { secilen = secilen.filter(s => s.dosya !== d); secileniCiz(); } };
   }
-  return { rastgele, oge, dugme, silDugmesi, alanlar, kimeSec, DUYGULAR, TUR, secici };
+  return { rastgele, oge, dugme, silDugmesi, alanlar, kimeSec, DUYGULAR, TUR, secici, calinir };
 })();

@@ -66,6 +66,17 @@ main::before{content:"";flex:4}
 main::after{content:"";flex:1 0 44px}
 #rude{position:relative;flex:none;width:var(--R);height:var(--R);border-radius:50%;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
 #rude canvas{position:absolute;inset:-22%;width:144%;height:144%;pointer-events:none}
+/* Sözlerin sahnesi bütün sayfayı kaplar: yazıların ve düğmelerin arkasında. Rude o sırada çekilir. */
+#rude canvas{transition:opacity .7s}
+body.sahne #rude canvas{opacity:0}
+#sahne{position:fixed;inset:0;width:100vw;height:100%;z-index:0;pointer-events:none}
+#sahne[hidden]{display:none}
+footer{position:relative;z-index:1}
+/* Sahnede yalnızca resim ve söz kalır. Ekrana dokununca düğmeler birkaç saniyeliğine döner, resim geriye çekilir. */
+#sahne{transition:opacity .6s}
+body.sahne :is(header,footer){transition-duration:.6s}
+body.sahne:not(.uyanik) :is(header,footer,#not-birak){opacity:0;pointer-events:none}
+body.sahne.uyanik #sahne{opacity:.22}
 #rude.yedek canvas{visibility:hidden}
 #rude.yedek::before{content:"";position:absolute;inset:18%;border-radius:50%;background:radial-gradient(circle,#17181a 10%,var(--ton,#ff9ee6) 68%,transparent 71%);transform:scale(var(--boy,1))}
 #yazi{position:relative;z-index:1;flex:none;height:var(--Y);width:min(42rem,100%);display:flex;flex-wrap:wrap;gap:0 .3em;margin-top:clamp(.25rem,4dvh,2.25rem);align-content:flex-start;justify-content:center;text-align:center;color:#fff;font:600 1.5rem/1.3 Chakra,Bricolage,sans-serif;letter-spacing:.01em;opacity:0;transition:opacity .45s}
