@@ -48,11 +48,13 @@
       d.dataset.url = s.url;
       return oge("li", {}, d);
     }));
+    const secim = oge("div", { id: "gorunum", role: "group", ariaLabel: "Görünüm" }, ...[["rude", "Rude"], ["lyrics", "Lyrics"]].map(([k, ad]) =>
+      oge("button", { type: "button", ariaPressed: String(gorunum === k), onclick(o) { window.gorunumSec(k); for (const d of secim.children) d.ariaPressed = String(d === o.currentTarget); } }, ad)));
     const alt = oge("div", { className: "alt" });
     if (cekirdek) alt.append(oge("button", { type: "button", id: "uyku", disabled: !basladi || duraklatildi, onclick: () => { kapa(); uykuKur(uyku ? 0 : UYKU_DK); } },
       oge("span", {}, uyku ? "Uykuyu iptal et" : `${UYKU_DK} dakika sonra uyu`), oge("small", {}, uyku ? `${Math.ceil((uyku - Date.now()) / 60000)} dk kaldı` : "")));
     if (window.site) alt.append(oge("button", { type: "button", id: "cikis", onclick: window.site.cik }, "Çıkış"));
-    kutu.replaceChildren(...(S?.ikimiz() ? [oge("p", { id: "menu-ikimiz" }, S.ikimiz())] : []), l, alt);
+    kutu.replaceChildren(...(S?.ikimiz() ? [oge("p", { id: "menu-ikimiz" }, S.ikimiz())] : []), secim, l, alt);
   }
 
   // Silmek için iki kez basılır.

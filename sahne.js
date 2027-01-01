@@ -1,35 +1,52 @@
 // Sahne: şarkının sözleri bütün sayfaya tebeşirle yazılır, sözde geçen şey de çizgi çizgi resmedilir. Sahne açıkken Rude çekilir, sayfa bütünüyle resme kalır.
 // Sözler şarkının kendi dilinde, olduğu gibi yazılır.
-const SEKILLER = ["gece", "galaksi", "gezegen", "ay", "yildiz", "goz", "deniz", "yagmur", "kus", "cicek", "ates", "gunes", "saat", "yol"];
-// Kelimenin başına bakılır: "yıldızlar" da "yıldız"dır. "=" ile başlayan kelime tam olmalı, "!" ile başlayan sayılmaz:
-// "yanımda" ateş, "gülüşün" çiçek, "start" yıldız değildir.
-const SEKIL_SOZ = {
-  galaksi: "galaksi evren uzay kozmos sonsuz universe galax cosmos cosmic infinit =space gökyüzü cennet heaven =sky =skies !evrenk",
-  gezegen: "gezegen dünya satürn planet saturn yörünge =world =worlds =earth =orbit",
-  ay: "=ay =aya =ayı =ayın =ayda =aydan =ayla mehtap dolunay moon =gece =geceler =geceye =gecede =gecenin rüya dream =night =nights =tonight =midnight",
-  yildiz: "yıldız =star =stars =starry starlight =shine =shines =shining =parla =parlar =parlıyor sihir magic =wish",
-  goz: "göz bakış kirpik =eye =eyes =see =look =looking =looks =watch =watching !gözyaş !gözük !gözlük",
-  deniz: "deniz dalga okyanus kıyı sahil ocean =sea =seas =wave =waves =shore =swim =drown =drowning =sunset =sunrise !dalgın",
-  yagmur: "yağmur bulut fırtına gözyaş ağla rain cloud storm =cry =cries =crying =cried =tears",
-  kus: "kuş kanat =uç =uçar =uçuyor =uçuyorum =uçalım =uçsam =uçup =uçmak =özgür =özgürüm =bird =birds =wing =wings =fly =flying =flies =free =freedom melek angel !kuşku !kuşak",
-  cicek: "çiçek bahar bahçe aşk sevda flower bloom blossom garden =gül =güller =gülüm =seviyorum =sevdim =severim =rose =roses =spring =love =loves =loved =loving =lover",
-  ates: "ateş alev =yan =yanar =yanıyor =yanıyorum =yandım =yansın =kül =küller =fire =fires =burn =burns =burning =flame =flames =heat",
-  gunes: "güneş ışık =sun =sunlight =sunshine =light =lights golden",
-  saat: "=zaman =zamanı =zamanın =saat =saatler =time =times =hour =hours clock =moment =moments",
-  yol: "=yol =yollar =yolun =yolda =yola =yolu =road =roads highway =street =streets =drive =driving =car =miles",
+// Çizimler. Her şarkının kendi dört resmi vardır, hangileri olduğu şifreli listede "cizim" alanında durur ve başka şarkıda çıkmaz.
+const ESKI_CIZIM = ["gece", "galaksi", "gezegen", "ay", "yildiz", "goz", "deniz", "yagmur", "kus", "cicek", "ates", "gunes", "saat", "yol", "balon", "ucurtma", "kagitucak", "araba", "kapi", "ev", "kelebek", "agac", "fener", "plak", "mum", "salincak", "telefon", "tac", "balik", "merdiven", "dag", "anahtar", "sise", "kadeh", "sehir", "lamba", "kedi", "bisiklet", "elmas", "telkuslari", "zarf", "gul", "kumsaati", "kopru", "pusula", "karahindiba", "ampul", "kahve", "pencere"];
+// Listede resmi belirtilmemiş (yeni eklenen) şarkılara buradan dağıtılır. Kelimeler şarkının sözüyle en çok tutanı seçer.
+const YEDEK_CIZIM = {
+  ay: "=ay =ayı =ayın moon gece =night =tonight 夜 月",
+  yildiz: "yıldız =star =stars =shine 星",
+  cicek: "çiçek flower =gül bahar aşk sevda 花",
+  gece: "rüya dream =sleep 夢",
+  galaksi: "=sky sonsuz evren uzay gökyüzü =space 空",
+  balon: "=up =air =high uç 風",
+  kagitucak: "=away =goodbye =gitti =go mektup",
+  agac: "=fall yaprak sonbahar orman =tree",
+  plak: "şarkı =song =music =dance dans 歌",
+  salincak: "çocuk =child =young =baby",
+  sise: "deniz dalga =sea ocean 海",
+  anahtar: "=open =door =secret =find",
+  kedi: "=alone yalnız =wait =stay",
+  ampul: "düşün =think =know =mind ışık =light",
+  pusula: "=way =lost =follow yol =road",
+  fide: "=new =start =grow =life hayat",
 };
-function sekilBul(metin) {
-  const ayir = s => s.replace(/['’]\p{L}*/gu, "").split(/[^\p{L}]+/u).filter(Boolean);
+// Kelimenin başına bakılır. "=" ile başlayan kelime tam olmalı. Japonca boşluksuzdur, satırın içinde aranır.
+function kelimeVar(metin, kelimeler) {
   // İngilizce "I" ile Türkçe "I" ayrı küçülür, ikisine de bakılır.
-  const k = [ayir(metin.toLocaleLowerCase("tr")), ayir(metin.toLowerCase())];
-  let en = null;
-  for (const ad in SEKIL_SOZ) {
-    const l = SEKIL_SOZ[ad].split(" "), degil = l.filter(s => s[0] === "!").map(s => s.slice(1));
-    const uyar = x => !degil.some(s => x.startsWith(s)) && l.some(s => s[0] === "=" ? x === s.slice(1) : s[0] !== "!" && x.startsWith(s));
-    // Satırda birden çok şey geçiyorsa sonda söylenen kazanır.
-    for (const kel of k) { const i = kel.findLastIndex(uyar); if (i >= 0 && (!en || i > en[1])) en = [ad, i]; }
+  const k = [metin.toLocaleLowerCase("tr"), metin.toLowerCase()].flatMap(s => s.replace(/['’]\p{L}*/gu, "").split(/[^\p{L}]+/u)).filter(Boolean);
+  return kelimeler.split(" ").reduce((n, s) => n + (s && k.some(x => /[\u3040-\u9fff]/.test(s) ? x.includes(s) : s[0] === "=" ? x === s.slice(1) : x.startsWith(s)) ? 1 : 0), 0);
+}
+// Şarkı için [[resim, kelimeler]]. Listede yoksa yedeklerden, öteki yeni şarkılarınkine değmeden dört tane ayrılır.
+function cizimBul(sarki, hepsi) {
+  if (sarki.cizim?.length) return sarki.cizim;
+  const dolu = new Map(Object.keys(YEDEK_CIZIM).map(k => [k, 0]));
+  for (const s of hepsi.filter(s => s.soz && !s.cizim?.length && !s.zambak && !s.takanaka && !s.evren)) {
+    const sec = [...dolu.keys()].map((k, i) => [dolu.get(k) * 1000 - kelimeVar(s.soz, YEDEK_CIZIM[k]) * 20 + i, k]).sort((a, b) => a[0] - b[0]).slice(0, 4).map(x => x[1]);
+    if (s.url === sarki.url) return sec.map(k => [k, YEDEK_CIZIM[k]]);
+    for (const k of sec) dolu.set(k, dolu.get(k) + 1);
   }
-  return en?.[0] || null;
+  return Object.entries(YEDEK_CIZIM).slice(0, 4);
+}
+// Şarkının dünyası. Listede yoksa adından hep aynı ikili seçilir, kullanılmış ikililere girilmez.
+const GOKLER = ["yildiz", "ay", "bulut", "yagmur", "kar", "gunes", "baloncuk", "nota", "yaprak", "kus", "konfeti", "lamba", "girdap", "kuyruklu"];
+const ZEMINLER = ["tepe", "deniz", "sehir", "orman", "cayir", "yol", "oda", "col", "sahne", "uzay", "dag", "sualti", "cit", "kiyi", "ray", "cati"];
+function ortamBul(sarki, hepsi) {
+  if (sarki.ortam) return sarki.ortam.split(" ");
+  const dolu = new Set(hepsi.map(s => s.ortam));
+  let n = [...sarki.url].reduce((a, h) => (a * 31 + h.codePointAt(0)) % 99991, 7), cift;
+  for (let i = 0; i < 224; i++, n++) { cift = [GOKLER[n % 14], ZEMINLER[Math.floor(n / 14) % 16]]; if (!dolu.has(cift.join(" "))) break; }
+  return cift;
 }
 // Söz metni: düz satırlar ya da LRC ([dk:sn.ss] satır). Zamanı olmayan satırlar şarkıya yayılır.
 function sozOku(metin, sure = 240) {
@@ -46,21 +63,175 @@ function sozOku(metin, sure = 240) {
   for (const x of l) { x.t = t; t += (12 + x.metin.length) / top * sure * .86; }
   return l;
 }
-// Hangi saniyede hangi şekle döneceği. Şekil sözünden az önce gelir. Söz bir şey söylemiyorsa iki satır daha durur, sonra geceye döner.
-const GECIS_SN = 2.6;
-function sozPlani(satirlar) {
-  const plan = [];
-  let simdi = "gece", bos = 0;
-  satirlar.forEach((s, i) => {
-    const y = s.metin && sekilBul(s.metin), ara = s.t - (satirlar[i - 1]?.t ?? -99);
-    bos = y ? 0 : bos + 1;
-    const git = y || (bos > 2 || ara > 14 || !s.metin ? "gece" : simdi);
-    if (git === simdi) return;
-    // Önceki şekil otursun diye beklenir. Sözü geçip gidecekse o şekil atlanır.
-    const t = Math.max(s.t - 1.2, plan.length ? plan.at(-1).t + GECIS_SN + 2 : 0);
-    if (t < s.t + 2) plan.push({ t, sekil: simdi = git });
-  });
-  return plan;
+// Hangi saniyede hangi resme, hangi kadrajla geçileceği. Resim sözünden az önce gelir. Aynı resim yeniden gelirse kadrajı değişir.
+const OMUR_SN = 10, KADRAJ_SIRA = [0, 5, 1, 4, 6, 3, 2];
+function sozPlani(satirlar, cizim) {
+  const sozlu = satirlar.filter(s => s.metin), plan = [], son = {}, kac = {};
+  if (!sozlu.length) return { bas: 1e9, soz: 1e9, plan };
+  const ilk = sozlu[0].t, bitis = sozlu.at(-1).t;
+  // Başta Rude görünür. Giriş uzunsa 12. saniyeden sonra resimler başlar.
+  const bas = Math.min(Math.max(0, ilk - 2), 12), an = sozlu.map(s => ({ ...s }));
+  // Uzun çalgı bölümlerinde de resimler sürer.
+  for (let i = -1; i < sozlu.length; i++) for (let t = i < 0 ? bas : sozlu[i].t + OMUR_SN; t < (i < 0 ? ilk - 6 : (sozlu[i + 1]?.t ?? bitis + 200) - 6); t += OMUR_SN) an.push({ t, metin: "" });
+  an.sort((a, b) => a.t - b.t);
+  let simdi = null;
+  for (const s of an) {
+    const once = plan.at(-1), uyan = s.metin ? cizim.map(([k, l]) => [kelimeVar(s.metin, l), k]).filter(x => x[0]).sort((a, b) => b[0] - a[0]).map(x => x[1]) : [];
+    if (once && s.t - once.t < (uyan.some(k => k !== simdi && !(son[k] > s.t - 30)) ? 6 : OMUR_SN)) continue;
+    // Sözde geçen resim gelir. Az önce çıktıysa en uzun süredir görünmeyene yer verir.
+    const sirali = cizim.map(x => x[0]).filter(k => k !== simdi).sort((a, b) => (son[a] ?? -1) - (son[b] ?? -1));
+    const git = uyan.find(k => k !== simdi && !(son[k] > s.t - 30)) || sirali[0] || simdi;
+    if (!git) continue;
+    const t = Math.max(bas, s.t - 1.2), n = kac[git] = (kac[git] ?? -1) + 1;
+    plan.push({ t, sekil: simdi = git, kadraj: KADRAJ_SIRA[n % 7], boya: n % 3 });
+    son[git] = t;
+  }
+  return { bas, soz: bitis, plan };
+}
+// Satır satır çizim dili. Her çizgi ";" ile ayrılır: renk (a ak, k kızıl, s sarı, m mavi; büyük harf ince çizgi), "~" kıvrımlı, "o" çember (x y r [ry] [açılar]),
+// "i" aynadaki eşiyle, "xN,dx,dy" yan yana N kez, "rN,x,y" çevresinde N kez. Sayılar onda birdir. "@" ardından gelen çizgilerin hareketidir:
+// s sallanır, h yarım sarkaç, d döner, b yukarı aşağı, y sağa sola, n hafifçe büyür, p yanar söner, u süzülüp kaybolur.
+const CIZIM = {
+  sifir: "@n 0 -1 .03 .9;s o 0 -1 7 10;s o 0 -1 4.3 7;@p 1.5;k r12,0,-1 0 -12.3 0 -14.5;@-;a -14 12 14 12;A x7,4,0 -13 12 -11 14",
+  civciv: "a -8 1 -5 -2 -3 1 0 -2 3 1 5 -2 8 1;a~ -8 1 -8 7 -4 11 0 12 4 11 8 7 8 1;@b .05 2;s o 0 -4 5.5 5 155 385;k -1.5 -3.6 0 -2 1.5 -3.6 -1.5 -3.6;a o -2.2 -5.5 .5;a o 2.2 -5.5 .5;s~ 0 -9 -1.5 -11;s~ 0 -9 1 -11.5;@b .09 1.5;a~ -6 -12 -4 -16 0 -17 4 -16 6 -12;a -6 -12 -4 -14 -2 -12 0 -14 2 -12 4 -14 6 -12",
+  zar: "a -10 -3 0 -3 0 8 -10 8 -10 -3;a -10 -3 -6 -8 5 -8 0 -3;a 5 -8 5 3 0 8;k o -7.5 -.5 .7;k o -5 2.5 .7;k o -2.5 5.5 .7;m o -2.5 -5.5 1 .5;m o 2 -1.5 .5 .8;m o 3.5 2 .5 .8;@s 10 6 .12 1.3;s 7 2 14 4 12 11 5 9 7 2;k o 8 4.5 .6;k o 11 8.5 .6",
+  neon: "k -11 -8 3 -8 3 -12 13 -4.5 3 3 3 -1 -11 -1 -11 -8;a -3 -1 -3 12;a -1 -1 -1 12;a -6 12 2 12;@p 3;s o -8.5 -4.5 .7;s o -5.5 -4.5 .7;s o -2.5 -4.5 .7;s o .5 -4.5 .7;s o 3.5 -4.5 .7;s o 6.5 -4.5 .7;m x2,20,0 -11 5 -8 5",
+  pasta: "a -10 4 10 4 10 11 -10 11 -10 4;a -6 -3 6 -3 6 4 -6 4 -6 -3;k~ -10 5 -8 7.5 -6 5 -4 7.5 -2 5 0 7.5 2 5 4 7.5 6 5 8 7.5 10 5;k~ -6 -2 -4.5 .3 -3 -2 -1.5 .3 0 -2 1.5 .3 3 -2 4.5 .3 6 -2;s 0 -3 0 -8;m -13 11.5 13 11.5;@n 0 -8 .08 4;s~ 0 -8 -1.3 -10 0 -13 1.3 -10 0 -8",
+  kiraz: "@s 2 -12 .07 1;k o -5 6 4.6;k o 6 7 4.6;m~ -5 1.5 -3 -5 2 -12;m~ 6 2.5 5 -4 2 -12;m~ 2 -12 6 -15 11 -12 7 -9 2 -12;M 3 -12 9 -12;A~ -7.5 4.5 -6.5 3.2;A~ 3.5 5.5 4.5 4.2",
+  takvim: "a -10 -8 10 -8 10 11 -10 11 -10 -8;k -10 -3.5 10 -3.5;a i 5 -10 5 -6;M x4,4.6,0 -8.3 -1.5 -5.8 -1.5 -5.8 1 -8.3 1 -8.3 -1.5;M x4,4.6,0 -8.3 2.5 -5.8 2.5 -5.8 5 -8.3 5 -8.3 2.5;M x4,4.6,0 -8.3 6.5 -5.8 6.5 -5.8 9 -8.3 9 -8.3 6.5;@n 6.8 7.7 .1 1.6;s o 6.8 7.7 2.5",
+  yapboz: "@s 0 0 .07 .8;m~ -8 -8 -2 -8 -3 -11 0 -13 3 -11 2 -8 8 -8 8 -2 11 -3 13 0 11 3 8 2 8 8 2 8 3 5 0 3 -3 5 -2 8 -8 8 -8 2 -5 3 -3 0 -5 -3 -8 -2 -8 -8;@p 2;s 10 -10 12 -12;s -10 10 -12 12;s 11 9 13 11",
+  polaroid: "@s 0 -12 .06 .9;a -9 -11 9 -11 9 11 -9 11 -9 -11;m -7 -9 7 -9 7 4 -7 4 -7 -9;s o -2.6 -2.5 2;k o 2.6 -2.5 2;s~ -6 4 -5 .5 -2.6 -.3 0 4;k~ 0 4 .5 .5 2.6 -.3 5.5 .8 6 4;A~ -4 8 -2 7 0 8 2 7 4 8;k o 0 -12 .9",
+  yuzuk: "s o 0 4 8;s o 0 4 6.2;m -4.5 -8 -2.5 -11 2.5 -11 4.5 -8 0 -4 -4.5 -8;M -4.5 -8 4.5 -8;M -1.5 -8 0 -4 1.5 -8;@p 2;a i 7 -13 9 -15;a i 8 -9 11 -9.5;a 0 -13 0 -15.5",
+  kaset: "a -13 -8 13 -8 13 9 -13 9 -13 -8;k -11 -6 11 -6 11 4 -11 4 -11 -6;a -8 9 -6.5 5.5 6.5 5.5 8 9;s -3 -3 3 -3 3 1.5 -3 1.5 -3 -3;M -9 -4.5 9 -4.5;@d -6.5 -.8 .9;s o -6.5 -.8 2.3;S r3,-6.5,-.8 -6.5 -1.6 -6.5 -2.8;@d 6.5 -.8 .9;s o 6.5 -.8 2.3;S r3,6.5,-.8 6.5 -1.6 6.5 -2.8;@y .05 1.4;k~ 0 9 2 12 6 10.5 9 13 14 11.5",
+  yatak: "@b .05 .8;a -11 -7 -11 4;a 11 -3 11 4;a -11 3 11 3;k~ -7 -1 -2 -2.5 5 -1.5 11 -.5;s~ -10.5 0 -9.5 -3.5 -5 -3.5 -4 -.5 -8 .5 -10.5 0;m~ -12 8 -13 5 -9 5 -6 4 -2 6 2 4.5 6 6 10 5 13 7.5 11 10 -10 10 -12 8;@u 3 -5 .12;s -2 -6 1 -6 -2 -3 1 -3;s 2 -10 4.5 -10 2 -7.5 4.5 -7.5",
+  dusyakalayan: "@s 0 -15 .06 .9;a 0 -15 0 -12;k o 0 -4 8;A r8,0,-4 0 -12 4.2 -7.5;A r8,0,-4 0 -8.5 2.6 -5.4;s o 0 -4 1.2;m 0 4 0 7;m i 5 2.2 5 5;s~ 0 7 -1.5 9.5 0 13 1.5 9.5 0 7;k i~ 5 5 3.5 7.5 5 11 6.5 7.5 5 5",
+  buyutec: "@s 0 0 .12 .8;a o -3 -4 8;A o -3 -4 6.6;k 2.5 2.5 10 11 11.7 9.5 4.2 1;s~ -5.5 -6 -4.5 -8 -1.8 -8 -.8 -6 -3 -4 -3 -2;s -3 0 -3 .6",
+  durak: "a -12 -8 7 -8;a -11 -8 -11 11;a 6 -8 6 11;k -8 4 3 4;k -6 4 -6 11;k 1 4 1 11;K -8 1 3 1;s 11 -7 11 11;s o 11 -9.5 2.6;S 10 -10.3 12 -10.3 12 -8.7 10 -8.7 10 -10.3;m -15 11 15 11;@u -1 4 .5;M x6,3,0 -10 -6 -10.5 -4",
+  sapka: "@s 0 5 .04 1;k~ -14 1 -11 6 0 8 11 6 14 1 10 3.5 0 5 -10 3.5 -14 1;k~ -7 4 -7.5 -5 -4 -9.5 0 -7 4 -9.5 7.5 -5 7 4;s~ -7.2 .5 0 2.5 7.2 .5;s~ -7 3 0 5 7 3;@p 2;a r5,0,-13 0 -14.6 .9 -13.9",
+  kanat: "@b .05 1;a i~ 1.5 7 2 -3 6 -9 13 -11 12 -7 13.5 -5 11 -3 12 -1 9 1 9 3 6 4 4 8 1.5 7;A i~ 3.5 -1 6.5 -5.5 11 -8;A i~ 3.5 2 6.5 -1.5 10 -3.5;A i~ 3.5 5 5.5 2 8 1;s o 0 -13 4 1.2",
+  nal: "@s 0 -11 .07 .9;a~ -6.5 11 -9 3 -8 -5 -4 -10 0 -11 4 -10 8 -5 9 3 6.5 11;a~ -3.2 10 -5.5 3 -5 -3 -2.5 -6.5 0 -7.3 2.5 -6.5 5 -3 5.5 3 3.2 10;a i 6.5 11 3.2 10;k i o 7 2 .5;k i o 6.3 -3 .5;k i o 3.5 -7.8 .5",
+  kaktus: "m~ -2.5 11 -3 -8 0 -12 3 -8 2.5 11;m~ -3 2 -9 1 -9.5 -5 -8 -6 -6.7 -4 -6.3 -1.5 -3 -1;m~ 3 4 8.5 3 9.3 -2 8 -3.7 6.6 -2 6 .5 3 1;M 0 -9 0 9;k r5,0,-13 0 -13 1 -15.3 -1 -15.3 0 -13;s -13 11 13 11;s o 11 -12 2.6;@p 1.5;S r8,11,-12 11 -15.3 11 -16.5",
+  klaket: "a -11 -3 11 -3 11 10 -11 10 -11 -3;M -8 1 8 1;M -8 4 8 4;M -8 7 2 7;@s -11 -4 .1 1.3;k -11 -4 10 -9 9.2 -12 -12 -7 -11 -4;k x4,5,-1.2 -8.5 -4.7 -6.8 -8.2",
+  bavul: "@b .03 1.5;k -11 -5 11 -5 11 9 -11 9 -11 -5;a~ -4 -5 -4 -9 4 -9 4 -5;s i 7 -5 7 9;m o 0 2 3;M -2 2 2 2;a i o 8 10.2 1.1",
+  kafes: "s~ -8 9 -8 -4 0 -12 8 -4 8 9;s -9 9 9 9;S~ -4 9 -4 -5 0 -12 4 -5 4 9;S 0 9 0 -12;s o 0 -13.2 1;k 8 -2 12.5 -4 12.5 5 8 7;K 10 -3 10 6;@b .12 2.2;a~ -15 -9 -13 -12 -12 -10 -11 -12 -9 -9",
+  kar: "@d 0 -1 .15;a r6,0,-1 0 -1 0 -13;m r6,0,-1 -3 -12 0 -9 3 -12;m r6,0,-1 -2.3 -7.5 0 -5.3 2.3 -7.5",
+  dalgic: "s o 0 -3 9;k o 0 -3 5.2;K o 0 -3 4;K -3.5 -5 3.5 -5;s i~ 7.5 2.5 11 7 11 11;s -11 11 11 11;s i o 9.3 -3 1.3 2.3;s~ 0 -12 4 -15 9 -14 13 -16;@u 0 -6 .2;m o 13 -6 1;m o 14.5 -2 .7;m o -13 -4 .9",
+  capa: "@s 0 -12 .07 .8;a o 0 -11 2;a 0 -9 0 9;a -5 -6 5 -6;a i~ 0 9 6 8 10 2;a i 7.3 3.8 10 2 11 5;k~ 0 -13 4 -15 8 -13 12 -16;@u 0 -6 .2;m o 7 -2 .8;m o -8 -3 .6;m o -10 -7 .8",
+  ruzgargulu: "a 0 0 0 13;@d 0 -3 1.1;k r4,0,-3 0 -3 0 -12.5 6.5 -8.5 0 -3;s o 0 -3 1.1",
+  topuklu: "k~ -12 8 -7 6.5 -2 2 3 -3 7 -7 11 -7.5;k~ 11 -7.5 10.5 -3 9.5 0;k 9.5 0 10 11 8.3 11 7 1;k~ 7 1 3 5 -3 9.5 -10 10.5 -12 8;K~ -8 7.5 -4 7 1 2 6 -3;s~ -7 6 -10 2 -6 3.5 -3 1 -5 5;@p 2;a r4,3,-12 3 -12.7 3 -15",
+  yonca: "@s 0 12 .05 1;m r4,0,-4 0 -4 -4 -6.5 -4.2 -10 -1.6 -11.5 0 -10 1.6 -11.5 4.2 -10 4 -6.5 0 -4;M r4,0,-4 0 -4.8 0 -8.5;m~ 0 -3 1.3 4 -2 12",
+  bumerang: "@d 0 -1 .9;k~ -11 6 -7 -5 0 -10 7 -5 11 6 8 7.5 4 0 0 -4 -4 0 -8 7.5 -11 6;S i~ 3 -5.5 6.5 0",
+  semsiye: "@s 0 12 .05 1;k~ -13 0 -10 -8 0 -12 10 -8 13 0;k~ -13 0 -9 -2 -4.5 0 0 -2 4.5 0 9 -2 13 0;K i~ 0 -12 3.8 -7 4.5 0;a 0 -12 0 -14;a 0 -1.5 0 9;a~ 0 9 1.2 11.5 3.3 11.5 4 9",
+  uzgunbulut: "@b .04 1;a~ -11 2 -13 -2 -9 -5 -7 -10 -1 -12 4 -9 9 -8 12 -3 11 2 6 4 -7 4 -11 2;m i o 3 -4 .7;m~ -2.5 1 0 -.7 2.5 1;@u 0 5 .3;m x5,5,0 -10 5 -10.5 7.5",
+  daktilo: "m -11 1 11 1 13 11 -13 11 -11 1;m -9 1 -8 -4 8 -4 9 1;a -6 -4 -6 -14 6 -14 6 -4;A -4 -11 4 -11;A -4 -8.5 4 -8.5;A -4 -6 0 -6;k x6,4,0 o -10 4 .9;k x6,4,0 o -10 7.8 .9;s i o 9.5 -3 1.2",
+  kravat: "@s 0 -12 .05 1;k -3 -12 3 -12 1.7 -8 -1.7 -8 -3 -12;k -1.7 -8 -5 7 0 12 5 7 1.7 -8;s -2.8 -2 2.5 -5;s -4 3 3.6 -1;s -4.5 7 4.6 3;@-;a i 2.5 -13 7 -15.5 10 -9 3 -8",
+  maske: "@s 0 0 .05 1;s~ -10.5 -6 -5 -8.5 0 -6 5 -8.5 10.5 -6 9.5 2 5 5 2 1.5 0 .5 -2 1.5 -5 5 -9.5 2 -10.5 -6;a i~ 2.3 -2 5 -4 7.5 -2.5 5 -.5 2.3 -2;k i~ 7 -8 8 -13 12 -15 11 -9 8.5 -7.5;a 10 1 13 11",
+  palmiye: "s~ -3 11 -1.5 3 .5 -5;s~ 0 11 .8 4 2 -5;a~ -13 11 0 10 13 11;M~ -13 13 -6 12.3 0 13 6 12.3 13 13;k o 0 -3.7 1;k o 2.7 -3.5 1;@s 1 -5 .06 1;m~ 1 -5 6 -10 12 -7 8 -7.5 1 -5;m~ 1 -5 8 -5.5 11 0 7 -3 1 -5;m~ 1 -5 -4 -11 -10 -9 -5 -8.5 1 -5;m~ 1 -5 -6 -6 -10 -1 -5 -4 1 -5;m~ 1 -5 2 -12 7 -14 4 -10 1 -5",
+  dudak: "@n 0 0 .03 .9;k~ -12 0 -5 -5.5 -2 -6.5 0 -4.8 2 -6.5 5 -5.5 12 0;k~ -12 0 -5 6.5 0 8 5 6.5 12 0;k~ -12 0 -4 -.8 0 .6 4 -.8 12 0;A~ -4 4.5 0 5.8 3 5;@p 2;s i 11 -8 13 -10;s 0 -10 0 -12.5",
+  termometre: "a~ -2 4.5 -2 -11 0 -13 2 -11 2 4.5;a o 0 8 4.2 4.2 -62 242;k o 0 8 2.6;A x5,0,3 4 -9 6.5 -9;@n 0 6 .12 .8;k 0 5.4 0 -7;@u 0 -5 .25;s~ -7 0 -8 -2 -6 -4 -7 -6;s~ 10 2 9 0 11 -2 10 -4",
+  kibrit: "@s 0 12 .04 1;s -1 12 -1 -2.6;s 1 12 1 -2.6;s -1 12 1 12;k o 0 -4.3 1.9;@n 0 -2 .06 3.5;k~ 0 -1.5 -5 -4.5 -4 -9 0 -15.5 3 -10 5 -5 0 -1.5;s~ -2.5 -6 -1.5 -9 0 -11 1.5 -8 2.5 -6",
+  biber: "@s 4 -9 .08 1;k~ 4 -8 8.5 -4 7 3 0 9 -9 11.5 -11.5 10 -5 7 -1 2 0 -4 1 -7 4 -8;m~ 1.5 -7 4 -10 8 -7 6 -6 4 -7.5 1.5 -7;m~ 4 -10 4 -13 7 -15;A~ 5.5 -3 5 1 2 5;@u 0 -4 .25;s~ -7 1 -8 -1 -6 -3;s~ -10 3 -11 1 -9 -1",
+  can: "a 0 -16 0 -13;a o 0 -12 1.2;@s 0 -12 .13 1.6;s~ 0 -10.8 -5 -9 -6.5 -2 -7.5 4 -10.5 8 0 9.5 10.5 8 7.5 4 6.5 -2 5 -9 0 -10.8;S~ -7.6 4 0 5.5 7.6 4;K~ -3.5 -7 -4.5 -2 -5 1;k o 0 11 1.6;@p 2;m i~ 11 -6 13 -2 12.5 2;m i~ 14 -8 16 -2 15 4",
+  copkutusu: "a -7 -4 -5.5 11 5.5 11 7 -4;a -9 -4 9 -4;A i 3 -1.5 2.5 9;A 0 -1.5 0 9;@s -9 -5 .1 1.2;k -9 -6 9 -8;k~ -2 -6.8 -1.5 -9.2 1.5 -9.5 2 -7.3;@u 0 4 .25;s~ 11 -13 13 -12 13 -10 11 -9.5 10 -11 11 -13",
+  kilit: "s -8 -1 8 -1 8 11 -8 11 -8 -1;k o 0 4 1.7;k 0 5.6 0 8.5;S -6 1 -6 9;@b .05 .9;a~ -5.3 -1 -5.7 -8 0 -12.5 5.7 -8 5.3 -1;a~ -3.2 -1 -3.5 -7 0 -10 3.5 -7 3.2 -1",
+  gokkusagi: "k o 0 6 13 13 180 360;s o 0 6 11 11 180 360;m o 0 6 9 9 180 360;@b .04 1;a i~ 8 8 7 5.5 9.5 4.5 12 3 14 5 16 7 13.5 9 8 8",
+  arp: "s~ -7 11 -8.5 -4 -6 -13 -2 -11 2 -8 6 -9 9 -12;s 9 -12 6 4 -7 11;@p 2;A -5 -11.5 -5 9.5;A -3 -11 -3 8.3;A -1 -9.5 -1 7;A 1 -8 1 6;A 3 -8 3 5;A 5 -8.5 5 4;@u 2 -5 .2;k o 11 -3 .9;k 11.9 -3 11.9 -7 13.5 -6",
+  makara: "s -6 -10 6 -10 6 -7 -6 -7 -6 -10;s -6 8 6 8 6 11 -6 11 -6 8;k x7,0,2 -4.5 -6 4.5 -5;@y .05 1.2;k~ 4.5 7 9 4 12 8 8 11 9 13 14 12",
+  soytari: "@s 0 9 .05 1.2;k~ -7 5 -8 -5 -13 -3;m~ -13 -3 -8 -11 -2 -5;s~ -2 -5 0 -13 2 -5;m~ 2 -5 8 -11 13 -3;k~ 13 -3 8 -5 7 5;a~ -7 5 0 7 7 5;a~ -7.3 8 0 10 7.3 8;a i 7 5 7.3 8;s i o 13.3 -1.5 1.3;s o 0 -14.3 1.3",
+  parfum: "m -7 -2 7 -2 8 11 -8 11 -7 -2;M~ -7.3 3 0 4 7.3 3;a -2 -2 -2 -5 2 -5 2 -2;s -3 -5 3 -5 3 -9 -3 -9 -3 -5;k~ -3 -7 -8 -6 -10 -2;k o -10 0 2;@u 4 -3 .2;s o 6 -8 .5;s o 8 -10.5 .7;s o 8.5 -7 .5;s o 11 -9 .8",
+  kartkule: "k x3,8,0 -12 11 -8 3 -4 11;a -10 3 10 3;m x2,8,0 -8 3 -4 -5 0 3;a -6 -5 6 -5;@s 0 -5 .05 1.2;s -4 -5 0 -13 4 -5;@-;A -15 11 15 11",
+  kokteyl: "a -10 -10 10 -10 0 1 -10 -10;a 0 1 0 10.5;a~ -5 11.5 0 10.5 5 11.5;k~ -7.3 -7 -3 -7.6 3 -6.4 7.3 -7;s o 8 -11.5 2.8;S 8 -14.3 8 -8.7;m 2 -3 -5 -14;m o 1 -4.6 1.2;@u 0 -2 .3;s o -3 -4.5 .4;s o -1 -2.5 .4",
+  buket: "a -9 -1 0 12 9 -1;a~ -9 -1 -4.5 1 0 -1 4.5 1 9 -1;m~ 0 7 4 5 5 9 0 7 -4 5 -5 9 0 7;@s 0 6 .04 1;k r6,-5,-5 -5 -5 -6.3 -8 -3.7 -8 -5 -5;s r6,5,-5 5 -5 3.7 -8 6.3 -8 5 -5;k r6,0,-10 0 -10 -1.3 -13 1.3 -13 0 -10;m i~ 9 -2 12.5 -4 11 -8 9 -2",
+  disko: "a 0 -16 0 -10;a o 0 -1 9;A o 0 -1 4 9;A 0 -10 0 8;A -8 -5 8 -5;A -9 -1 9 -1;A -8 3 8 3;@p 3;s i 11 -8 14 -10;k i 11.5 -1 15 -1;m i 10 6 12.5 8;s r4,-4,-4 -4 -4.5 -4 -7;s r4,4,1 4 .5 4 -1.5",
+  topac: "@s 0 12 .13 2.4;k~ -9 -3 -7 4 0 11.5 7 4 9 -3;k o 0 -3 9 2.5;s~ -8.3 1 0 4 8.3 1;a 0 -4 0 -12;a o 0 -12.8 .9;@-;M~ -9 12.3 0 13.5 9 12.3;@p 3;m i~ 11 -5 13 -2 11 1",
+  hortum: "@y .07 2.2;m o 0 -12 12 2.5;@y .1 2.5;m o 1 -8 9 2;a o 0 -4 6.8 1.7;@y .07 3;a o -1 0 4.8 1.3;m o 0 4 3.3 1;m o 1 7.5 2.2 .8;@-;s~ -12 12 -4 10.5 4 10.5 12 12;@d 0 -2 .9;k -11 -2 -8 -2 -8 1 -11 1 -11 -2;s 11 2 13 0",
+  vantilator: "a o 0 -4 10;A r8,0,-4 0 -7.5 0 -14;s o 0 -4 1.5;a i 1 6 1.5 10;a~ -7 12 0 9.5 7 12 -7 12;@d 0 -4 2.4;m r3,0,-4 0 -4 -4 -8 -1 -12.5 3.5 -10 0 -4",
+  donmedolap: "a -7 12 0 -3 7 12;a -10 12 10 12;s o 0 -3 1.2;@d 0 -3 .25;a o 0 -3 10.5;A r8,0,-3 0 -3 0 -13.5;k r8,0,-3 -1.4 -12.4 1.4 -12.4 1.4 -15 -1.4 -15 -1.4 -12.4",
+  kale: "a -11 11 -11 -6 -9 -6 -9 -4 -7 -4 -7 -6 -5 -6 -5 1 5 1 5 -6 7 -6 7 -4 9 -4 9 -6 11 -6 11 11 -11 11;a -3 1 -3 -8 3 -8 3 1;k -4 -8 0 -13 4 -8 -4 -8;m~ -2.5 11 -2.5 6 0 4 2.5 6 2.5 11;s i 8 -1 8 2;s 0 -5.5 0 -3;@y .03 3;k 0 -13 0 -16.5 4 -15.5 0 -14.5",
+  kilic: "@s 0 6 .05 .8;a -1.6 5 -1.6 -12 0 -15.5 1.6 -12 1.6 5;A 0 -13 0 5;s -6 5 6 5 6 6.8 -6 6.8 -6 5;k i 1 7 1 11;s o 0 12 1.2;@p 1.6;s r4,5,-9 5 -9.7 5 -12.5;s r4,-6,-3 -6 -3.5 -6 -5.5",
+  yaprak: "@s 0 0 .2 .9;k~ 0 9 -5 6 -8.5 0 -6 -7 0 -14 6 -7 8.5 0 5 6 0 9;k 0 13 0 -11;K i 0 5 5 1;K i 0 0 6.3 -4;K i 0 -5 4.5 -8.5;@y .08 1.1;S~ -12 8 -9 10 -12 12;S~ 12 -12 9 -10 12 -8",
+  plajsemsiye: "k~ -12 -3 -9 -10 0 -12.5 9 -10 12 -3 -12 -3;S i~ 0 -12.5 4 -8 4.5 -3;a 0 -3 0 10;s~ -14 10 -5 9 5 10.5 14 10;@b .07 1.6;k o 9 6 2.9;K~ 6.3 5.3 9 6 11.5 5;@y .05 1;m~ -14 13 -9 12 -4 13 1 12 6 13 11 12 14 13",
+  ufo: "@b .07 1.2;a o 0 -5 12 3.4;m~ -6 -7 -5 -12 0 -14 5 -12 6 -7;@p 2.5;s i o 8 -4.5 .8;s i o 3 -3.3 .8;@p .8;S i 4 -1 8 11;S o 0 11 8 1.5",
+  roket: "@b .06 2;a~ -4 6 -5.3 -3 0 -14.5 5.3 -3 4 6 -4 6;m o 0 -3 2.3;k i~ 4.5 1 8 4 8 10 4 6;k~ -3.6 -8 0 -7 3.6 -8;@n 0 7 .1 5;s~ -2.5 7 -2 10 0 14 2 10 2.5 7;@p 1.5;s r4,11,-9 11 -9.5 11 -11.5;s r4,-11,-4 -11 -4.5 -11 -6.5",
+  uzayli: "@s 0 9 .05 1.1;m~ 0 9 -5 4 -8.5 -3 -6.5 -10 0 -13 6.5 -10 8.5 -3 5 4 0 9;a i~ 1.5 .5 2 -4 6.5 -6 5.8 -1.5 1.5 .5;M~ -1.8 5 0 5.8 1.8 5;s i~ 3 -12 5 -14 5.5 -15;s i o 5.7 -16 .9",
+  fotomakine: "a -12 -5 12 -5 12 9 -12 9 -12 -5;a -5 -5 -3 -9 3 -9 5 -5;m o 0 2 5.5;m o 0 2 3;M~ -1.5 1 -.5 .3;k o 9 -2 1;s -10 -7 -7 -7 -7 -5;@p 1.3;s r8,-8.5,-11 -8.5 -12 -8.5 -14.5",
+  megafon: "@s -6 0 .05 1.3;k -5 -3 7 -10 7 8 -5 2 -5 -3;k -5 -3 -9 -3 -9 2 -5 2;a -6 2.2 -4 9 -1.5 9 -2.7 3.2;@p 2.5;s~ 9.5 -5 11.5 -1 9.5 3;s~ 12 -8 15 -1 12 6",
+  havaifisek: "@n 0 -5 .1 1;s r12,0,-5 0 -8 0 -13.5;k r12,0,-5 1 -7.5 1.8 -10;@n 8 6 .12 1.3;k r8,8,6 8 4.3 8 1.3;@n -8 7 .12 1.6;m r8,-8,7 -8 5.3 -8 2.3",
+  karavan: "@b .02 4;a~ -12 6 -12 -4 -9 -9 5 -9 9 -4 9 6 -12 6;k -12 0 2 0;m -9.5 -6 -3 -6 -3 -2 -9.5 -2 -9.5 -6;a 3 6 3 -6 7 -6 7 6;s o 4 0 .4;a o -5 7 2.7;A o -5 7 1;a 9 5 14 5;@u -7 0 .5;s x4,7,0 -7 11.5 -3.5 11.5",
+  harita: "s -12 -7 -4 -10 4 -7 12 -10 12 7 4 10 -4 7 -12 10 -12 -7;S -4 -10 -4 7;S 4 -7 4 10;m~ -9 6 -7 0 -2 3 1 -3 5 1 7 -3;@n 8.5 -5.5 .15 1.5;k 7 -7 10 -4;k 10 -7 7 -4",
+  tabela: "a i .8 12 .8 -13;s 1 -12 9 -12 12 -9.5 9 -7 1 -7 1 -12;k -1 -5 -9 -5 -12 -2.5 -9 0 -1 0 -1 -5;m 1 2 8 2 10.5 4 8 6 1 6 1 2;S 3 -9.5 8 -9.5;K -8 -2.5 -3 -2.5;M 3 4 7 4;s~ -7 12 0 11 7 12",
+  papyon: "@s 0 0 .05 1.2;k i~ 1.5 -1.5 7 -6.5 11.5 -5.5 10.5 0 11.5 5.5 7 6.5 1.5 1.5;k -1.7 -2.2 1.7 -2.2 1.7 2.2 -1.7 2.2 -1.7 -2.2;K i~ 2 0 4.5 -1 7 -2;s i o 7.5 2 .5;s i o 8.5 -3 .5;s i o 5.5 3.2 .5",
+  dikis: "a -11 11 7.5 -9;a -11 11 9.5 -7.5;a~ 7.5 -9 11 -12 9.5 -7.5;s o 6 6 4.3;S o 6 6 3.2;S x2,1.8,0 o 5.1 5.1 .4;S x2,1.8,0 o 5.1 6.9 .4;@y .05 1.1;k~ 9.3 -9.5 14 -12 9 -16 1 -11 -5 -14 -12 -9 -8 -3 -13 1",
+  ceket: "m -4 -11 -11 -7 -12.5 6 -9.5 6.5 -8 -2 -8 11 8 11 8 -2 9.5 6.5 12.5 6 11 -7 4 -11;a i 4 -11 5 -4 0 3;m 0 3 0 11;k o 1.6 5.5 .5;k o 1.6 8.5 .5;s 4 0 6.5 0;M i 3.5 6.5 6.5 6;A~ -4 -11 0 -9.5 4 -11",
+  kayik: "@b .05 1;s~ -12 2 -8 8 8 8 12 2;s~ -12 2 0 4 12 2;a~ -5 3 0 2 5 3;k 1 -3 9 11;k~ 9 11 12 13.5 11 10 9 9;@y .05 1;m~ -15 9 -10 8 -5 9.5 0 8.5 5 9.5 10 8 15 9;m~ -13 12 -8 11 -3 12.5 2 11.5 7 12.5 12 11",
+  gazete: "@s 0 0 .04 .9;a -9 -12 9 -12 9 11 -9 11 -9 -12;k -7 -9.5 7 -9.5;k -7 -7.5 7 -7.5;m -7 -5 0 -5 0 2.5 -7 2.5 -7 -5;M -6.5 2 -4 -1.5 -2.5 .5 -1 -2;A x4,0,2.2 2 -4.5 7 -4.5;A x3,0,2 -7 5 7 5",
+  tuykalem: "@s -7 9 .05 1.3;a~ -7.5 9.5 -1 0 6 -8 11 -14;m~ -3 2.5 -5 -5 2 -12 11 -14 10 -5 4 1 -3 2.5;M 1 -2 -1 -6;M 4 -5.5 2.5 -10;M 3 -4 7.5 -4.5;@-;s~ -12 11 -8 10 -5 12 -2 10 1 12 4 10.5 9 11.5",
+  besik: "@s 0 -3 .08 1.2;s~ -10 -2 -9 6 9 6 10 -2;s -10 -2 10 -2;s~ 10 -2 10.5 -10 5 -11.5 2 -2;S~ 10 -6 7 -7 4 -7;k~ -11 8 -5 11 5 11 11 8;k i 7 6 7 10.5;M i 3 0 3 4;M 0 0 0 4;@b .05 1.4;m r5,-7,-9 -7 -10.6 -6 -9.8;s o -3 -12 1",
+  ahtapot: "@b .04 1;k~ -6 1 -8.5 -6 -5 -12 0 -13.5 5 -12 8.5 -6 6 1;a i o 3 -5 1.6;a i o 3 -4.7 .4;K~ -1.5 -1.3 0 -.5 1.5 -1.3;@y .05 1.6;k i~ 6 1 9 5 13 5 12 2;k i~ 4 1 5 7 9 11 11 8;k i~ 1.5 1 1 7 3 12 5 10",
+  denizanasi: "@b .07 1;m~ -9 -2 -7.5 -10 0 -13.5 7.5 -10 9 -2;m~ -9 -2 -6 0 -3 -2 0 0 3 -2 6 0 9 -2;M~ -5 -8 -2 -11;@y .07 1.7;k x4,4,0~ -6 0 -5 4 -7 8 -5 12;@u 0 -4 .2;a o 11 -6 .8;a o -12 -3 .6",
+  olta: "s~ -13 12 -3 -4 9 -14;A 9 -14 9 3;k o -8 4 1.7;@s 9 -14 .06 1.3;a~ 9 3 9 8 6.5 8.7 5.3 6;k~ 7 8 4.5 10 8 11.5 5.5 13.5;@y .05 1;m~ -6 1 -2 0 2 1 6 0 10 1 14 0",
+  suseni: "@s 0 12 .04 1;m~ 0 1 -5 -4 -4.5 -11 0 -14 4.5 -11 5 -4 0 1;M 0 -1 0 -10;m i~ 0 1 6 -3.5 11.5 0 10 6 5 5.5 0 1;s i~ 1.8 1.3 5 2 8 3;a 0 1 0 12;a~ 0 12 -5 8 -7 3 -3 7 0 12;a~ 0 12 5 9 8 6 3 8 0 12",
+  kirikvazo: "m~ -4 -11 -3 -7 -8.5 -1 -7 7 -4 11 4 11 7 7 8.5 -1 3 -7 4 -11;m -4 -11 4 -11;k 3 -8 0 -4 3.5 -1 -1.5 2.5 2 6 0 9;K 0 -4 -4 -3;K 3.5 -1 6 1;@s 11 10 .1 1;a 10 9 13 8 12.5 11 10 9;@s -11 10 .1 1.3;a -12.5 10 -9.5 9 -10 12 -12.5 10",
+  gozluk: "@b .03 1;a i o 5.7 0 4.8;a~ -1 -1 0 -2 1 -1;a i~ 10.4 -1 13.5 -3.5 14.5 0;M i 4 -1 6 -3.3;M i 5 .5 8 -3;@p 1.5;s i 9 -8 11 -10.5;s 0 -8 0 -11",
+  tuy: "@s 0 0 .2 .8;a~ 3 13 0 4 -1 -5 2 -14;a~ .5 6 -5.5 2 -7.5 -5 -3 -11 2 -14 5.5 -7 5.5 0 .5 6;A -1 -3 -6 -5.5;A -.3 1 -5 -1;A -.5 -6 -4 -9;A -.5 -2 4.5 -5;A .2 3 4.7 0;@-;m~ -7 13 0 12.3 7 13",
+  karakoyun: "@b .02 2;k~ -9 3 -12 0 -10 -4 -7 -7 -3 -6 0 -8 4 -6 7 -4 8 0 6 4 2 5.5 -3 5 -6 5.5 -9 3;a~ 6 -5 7 -10 11 -10.5 13 -6 11 -2.5 7 -3;a o 9.8 -7.3 .4;a~ 7 -9.5 4.5 -11 5 -8;a x2,3,0 -6 5.5 -6 11;a x2,3,0 2 5.5 2 11;K~ -5 -2 -3 0 -1 -2;K~ 1 -1 3 1 5 -1;@-;m -15 11 15 11;m x5,6,0 -13 11 -12.5 9.3",
+  orumcek: "@s 0 -16 .06 1;A 0 -17 0 -5;k o 0 -2.5 3;k o 0 4 4.8;k i 3 -2.5 7 -7 10 -5;k i 4 1 9 -2 12 2;k i 4.7 4 10 4 12 9;k i 4 7 7.5 8.5 8 13;a i o 1.2 -3 .5;S -2 3 2 5;S 2 3 -2 5",
+  ayakkabi: "@s -10 9 .04 2.5;a~ -11 7 -11.5 -5 -8 -6.5 -4.5 -6 0 -.5 7 1.5 11.5 4 12 7;k -12 7 12.5 7 12.5 10 -12 10 -12 7;s x3,2.4,2.2 -4 -3 -1 -5.2;m~ -10 2 -5 4.5 1 3.5;@p 4;M -15.5 -2 -13 -2;M -16 2 -13.5 2;M -15.5 6 -13.5 6",
+  trafik: "a -5 -14 5 -14 5 8 -5 8 -5 -14;a i 1 8 1 13;a i 5 -9 8 -11;a i 5 -2.5 8 -4.5;@p .9;k o 0 -9.5 2.7;@p 1.1;s o 0 -3 2.7;@p 1.3;m o 0 3.7 2.7",
+  direksiyon: "@s 0 -1 .4 .8;a o 0 -1 11;a o 0 -1 9;a~ -9 -2 0 -4 9 -2;a~ -8.7 1 -3 1 -2 7.5;a~ 8.7 1 3 1 2 7.5;k o 0 -.5 2.2",
+  kamyon: "@b .02 5;m -13 -9 4 -9 4 5 -13 5 -13 -9;k 4 -3 9 -3 12.5 1 12.5 5 4 5;A 6 -1.5 8.5 -1.5 10.3 1 6 1 6 -1.5;a o -8 6 2.8;a o 8 6 2.8;M x3,4,0 -9 -7 -9 3;@u -8 0 .6;s x4,8,0 -11 11 -7 11",
+  maymun: "@s 0 8 .06 1.3;k o 0 -3 9;k i o 10.3 -4 3;s~ 0 -7 -4 -10 -7.3 -6 -5 -1 -6 3.5 0 6 6 3.5 5 -1 7.3 -6 4 -10 0 -7;a i o 3 -5 .9;A~ -3 2 0 4 3 2;A i .8 -.7 1.3 -.3;k~ -2 -12 0 -14 1 -12",
+  hazine: "s -11 0 11 0 11 10 -11 10 -11 0;s i 7 0 7 10;k -2 -1 2 -1 2 4 -2 4 -2 -1;s~ -11 -3 -11 -9 0 -11 11 -9 11 -3 -11 -3;m -11 0 -11 -3;m 11 0 11 -3;@p 1.7;a i 6 -13 7.5 -15.5;a 0 -13 0 -16;a i 12.5 -9 15 -11",
+  davul: "k o 0 -4 11 3;k i 11 -4 11 7;k~ -11 7 0 11 11 7;s -11 -3 -8 9 -4 -1 0 11 4 -1 8 9 11 -3;@s -13 -14 .12 3;a -13 -14 -4 -5;a o -3.6 -4.6 .7;@s 13 -14 .12 3.7;a 13 -14 4 -5;a o 3.6 -4.6 .7",
+  gunbatimi: "s o 0 3 8 8 180 360;@p 1;s 0 -7 0 -10.5;s i 5.5 -5.3 7.5 -8.3;s i 9.3 -1 12.5 -2.7;@y .05 1;m~ -15 3 -8 3.6 0 3 8 3.6 15 3;k -9 6 9 6;s -6.5 8.6 6.5 8.6;k -4 11 4 11",
+  kulaklik: "@s 0 -12 .05 1.2;a~ -9.3 2 -10 -6 0 -13 10 -6 9.3 2;A~ -7.8 0 -8.3 -5 0 -11 8.3 -5 7.8 0;k i~ 9 -1 12 0 12 8 9 9.5 7 8 7 0 9 -1;@u 1 -6 .22;s o -1 5 1;s 0 5 0 0 2.5 1;m o 2.5 9 .9;m 3.4 9 3.4 5 5.5 6",
+  aycicek: "m~ 0 4 .7 9 0 13;m i~ 0 10 4 6 8 7 0 10;@s 0 -5 .12 .7;s r12,0,-5 0 -9 -1.9 -11.5 0 -14.5 1.9 -11.5 0 -9;k o 0 -5 3.9;K -2.8 -7 2.8 -3;K -2.8 -3 2.8 -7;K 0 -8.5 0 -1.5",
+  yelkenli: "@s 0 8 .05 1;s~ -11.5 5 -7 10 7 10 11.5 5 -11.5 5;a 0 5 0 -15;k~ 1 -14 7.5 -6 9 3 1 3 1 -14;m~ -1 -12 -5.5 -5 -8 3 -1 3 -1 -12;@y .05 1;m~ -15 9 -10 8 -5 10 0 9 5 10 10 8 15 9;m~ -12 12 -7 11 -2 12.5 3 11.5 8 12.5 13 11.5",
+  bayrak: "a -7 12 -7 -14;a o -7 -15 .8;s~ -14 12 -7 11 2 12 14 11.5;@y .04 2;k~ -7 -5 -2 -7 3 -4 10 -6;k~ -7 4 -2 2 3 5 10 3;k~ 10 -6 9.5 -2 10 3;@y .05 2.4;M~ -6.5 -.5 -2 -2.5 3 .5 9 -1.5",
+  traktor: "@b .02 5;a o -5 5 6;a o -5 5 2.4;a o 8.5 8 3;k -8 -2 -7 -12 2 -12 3 -2;m -5.5 -10 .5 -10 1.3 -4 -6 -4 -5.5 -10;k 3 -2 12 -2 12 5 2 5;a 9 -2 9 -7;s x3,2,0 5 0 5 3;@u 2 -4 .3;a o 9 -9 .8;a o 10 -11 1.2",
+  atlikarinca: "k -12.5 -6 0 -13.5 12.5 -6 -12.5 -6;k~ -12.5 -6 -10 -3.5 -7.5 -6 -5 -3.5 -2.5 -6 0 -3.5 2.5 -6 5 -3.5 7.5 -6 10 -3.5 12.5 -6;s -12 11 12 11;s 0 -5 0 11;S i 7 -4.5 7 11;@b .09 1.5;a i~ 3 2 3.5 5 4 2.5 9 2.8 9.5 6 10 2 10.5 -1 12.5 0 12 -2.5 10 -3 8.5 .3 4 0 3 2",
+  newton: "a -11 -10 11 -10;a i 11 -10 12 11;a -14 11 14 11;A x3,4,0 -4 -10 -4 4;a x3,4,0 o -4 6 1.9;@h -8 -10 .5 2.6 0;A -8 -10 -8 4;k o -8 6 1.9;@h 8 -10 -.5 2.6 3.14;A 8 -10 8 4;k o 8 6 1.9",
+  terazi: "s 0 -12 0 9;s -5 11.5 0 9 5 11.5 -5 11.5;s o 0 -12.5 .8;@s 0 -10 .12 .9;s~ -9.5 -9 0 -10.5 9.5 -9;A i 9.5 -9 6 1;A i 9.5 -9 13 1;k i~ 5.5 1 9.5 4.5 13.5 1 5.5 1",
+  domino: "a x3,4,0 4 -6 6.3 -6 6.3 8 4 8 4 -6;K x3,4,0 4 1 6.3 1;a -15 8.5 15 8.5;@s 0 8 .05 1.4;k -2 8 -6 -5.5 -3.8 -6.3 .3 7.5 -2 8;@s -6 8 .03 1.4;s -8 8 -14 -4 -12 -5 -5.7 7.3 -8 8",
+  melek: "@b .05 1;s o 0 -14 3 .8;a o 0 -9 3;a~ -2 -6 -4 2 -7 10 0 11.5 7 10 4 2 2 -6;m i~ 3 -3 7 -10 13 -9 12 -3 9 -1 4 1;M i~ 5 -3 8 -6 11 -6;A~ -2 0 0 1.5 2 0;A i o 1 -9.3 .3",
+  sonsuz: "@s 0 0 .05 .8;k~ 0 0 5 -6.5 10 -6 13 0 10 6 5 6.5 0 0 -5 -6.5 -10 -6 -13 0 -10 6 -5 6.5 0 0;s~ 1.5 0 5.5 -4.3 9.5 -3.8 11 0 9.5 3.8 5.5 4.3 1.5 0;s~ -1.5 0 -5.5 -4.3 -9.5 -3.8 -11 0 -9.5 3.8 -5.5 4.3 -1.5 0;@p 1.7;a i r4,0,-10 0 -10.5 0 -12.5",
+  kupa: "s~ -7 -12 -6.3 -2 0 3 6.3 -2 7 -12;s -8 -12 8 -12;s i~ 7 -10 12.5 -10.5 11.5 -4 5.7 -2;s i 1 3 1 7;k -5.5 11.5 -4 7 4 7 5.5 11.5 -5.5 11.5;k 0 -10 1 -7.5 3.5 -7.3 1.6 -5.6 2.2 -3 0 -4.4 -2.2 -3 -1.6 -5.6 -3.5 -7.3 -1 -7.5 0 -10;@p 2;a i 11 -13 13 -15",
+  petek: "s x3,8,0 -8 -4.6 -4 -2.3 -4 2.3 -8 4.6 -12 2.3 -12 -2.3 -8 -4.6;s x2,8,0 -4 2.3 0 4.6 0 9.2 -4 11.5 -8 9.2 -8 4.6 -4 2.3;S~ -2.5 0 0 1.5 2.5 0;@b .12 2.5;k o 5 -10 3.3 2.2;K 4 -12 4 -8;K 6 -12 6 -8;a~ 5 -12 2.5 -15.5 5.5 -15.5 5 -12;k~ 2.3 -11.3 .5 -13",
+  basak: "@s 0 13 .06 1;s~ 0 13 .7 3 0 -13;s i x5,0,3.6~ 0 -7 3.3 -9 3.8 -12.5 .8 -11 0 -7;@s 0 13 .08 .9;k~ -1 13 -4 5 -9 -2;k x3,1.5,2.3~ -9 -2 -12 -3 -12.5 -6 -9.5 -5 -9 -2;k~ 1 13 4 6 9 0;k x3,-1.5,2.3~ 9 0 12 -1 12.5 -4 9.5 -3 9 0",
+  uydu: "@s 0 0 .12 .7;a -3 -4 3 -4 3 4 -3 4 -3 -4;m i 4 -3 13 -3 13 3 4 3 4 -3;M i 7 -3 7 3;M i 10 -3 10 3;a i 3 0 4 0;a 0 -4 0 -7;a~ -3.5 -10 0 -7 3.5 -10;s o 0 -10 .8;k o 0 0 1.5;@p 2.5;s~ -2.5 -13 0 -14 2.5 -13;s~ -4 -15.5 0 -17 4 -15.5",
+  astronot: "@s 0 0 .12 .6;a o 0 -8 6;m o 0 -8 4.6 3.5;M~ -3 -9.3 -1.5 -10.5;a~ -4.5 -3.5 -6 3 -5 7 5 7 6 3 4.5 -3.5;a i~ 5.3 -2 9 -4 12 -7 13 -5 10 -1 6 2;a i 4.5 7 5.5 12 1.5 12 1 7;k -2.2 0 2.2 0 2.2 4 -2.2 4 -2.2 0;s~ -5.5 4 -11 7 -9 11 -15 12",
+  koltuk: "k~ -7 1 -8 -9 0 -12.5 8 -9 7 1;k i~ 7 1 9 -2.5 12 -1 12 5 11.5 9 7 9;k~ -7 3 0 1.5 7 3;k -7 9 7 9;a i 9 9 9.5 12;K i o 3 -6 .4;K o 0 -4 .4;@p .8;S i 7 -16 13 7",
+  kure: "m o 0 -4 9;@y .05 .8;s~ -5 -9 -1 -9 -2 -5 -5 -2 -6.5 -5 -5 -9;s~ 2 -6 6 -7 6 -1 3.5 2 1.5 -2 2 -6;s~ -3 1 -1 0 0 2 -2 3 -3 1;@-;a o 0 -4 11 11 -70 110;a -3 7 0 11;a~ -6 12.5 0 11 6 12.5 -6 12.5",
+  meteor: "@b .05 2;k~ -9 4 -5 2 -1 4 0 8 -4 11.5 -9 10.5 -10.5 7 -9 4;K o -6.5 6 1.2;K o -3 8 .8;s -1 3 10 -11;s -4 1 4 -10;s 1 7 11 -4;S 0 5 8 -5;@p 1.5;a r4,-9,-9 -9 -9.5 -9 -11.5;a r4,11,8 11 7.5 11 5.5",
+  fide: "@s 0 9 .06 1;m~ 0 9 0 2 1 -4;m~ 1 -4 -6 -4 -9.5 -10 -2 -10.5 1 -4;M~ 1 -4 -3 -7 -7 -9;m~ 1 -4 3 -11.5 10.5 -12.5 8 -5 1 -4;M~ 1 -4 5 -8 8 -11;@-;s~ -12 11 -6 8 0 9 6 8 12 11;@p 1.2;k o -11 -14 1.3",
+};
+const SEKILLER = ["rude", ...ESKI_CIZIM, ...Object.keys(CIZIM)];
+function cizimOku(s) {
+  const l = [];
+  let har = ["-"];
+  for (const ham of s.split(";")) {
+    const p = ham.trim().split(/\s+/);
+    if (p[0][0] === "@") { har = [p[0][1], ...p.slice(1).map(Number)]; continue; }
+    const q = { renk: { a: "ak", k: "kizil", s: "sari", m: "mavi" }[p[0][0].toLowerCase()], w: p[0][0] < "a" ? 1.7 : 2.7, egri: false }, sayi = [];
+    let daire = false, ayna = false, yan = null, cevre = null;
+    for (const k of [p[0].slice(1), ...p.slice(1)]) {
+      if (!k) continue;
+      if (k.endsWith("~")) q.egri = true;
+      const c = k.replace("~", "");
+      if (c === "o") daire = true; else if (c === "i") ayna = true;
+      else if (c[0] === "x") yan = c.slice(1).split(",").map(Number); else if (c[0] === "r") cevre = c.slice(1).split(",").map(Number);
+      else if (c) sayi.push(+c);
+    }
+    let n = [];
+    if (daire) { const [a, b, r1, r2 = r1, o1 = -90, o2 = 275] = sayi, adet = r1 > 5 ? 26 : 12; q.egri = true; for (let i = 0; i <= adet; i++) { const o = (o1 + (o2 - o1) * i / adet) * Math.PI / 180; n.push([a + Math.cos(o) * r1, b + Math.sin(o) * r2]); } }
+    else for (let i = 0; i < sayi.length; i += 2) n.push([sayi[i], sayi[i + 1]]);
+    let cok = [n];
+    if (yan) cok = cok.flatMap(n => Array.from({ length: yan[0] }, (_, i) => n.map(m => [m[0] + yan[1] * i, m[1] + yan[2] * i])));
+    if (cevre) cok = cok.flatMap(n => Array.from({ length: cevre[0] }, (_, i) => { const o = i / cevre[0] * 2 * Math.PI, c = Math.cos(o), d = Math.sin(o); return n.map(m => [cevre[1] + (m[0] - cevre[1]) * c - (m[1] - cevre[2]) * d, cevre[2] + (m[0] - cevre[1]) * d + (m[1] - cevre[2]) * c]); }));
+    if (ayna) cok = cok.flatMap(n => [n, n.map(m => [-m[0], m[1]])]);
+    for (const n of cok) l.push({ ...q, n: n.map(m => [m[0] / 10, m[1] / 10]), har });
+  }
+  return l;
 }
 // El yazısı: her harf kalemin gittiği yoldur. "~" ile başlayan yol kıvrılır. x sağa, y aşağı, harfin boyu 1.
 const HARF = (() => {
@@ -125,9 +296,12 @@ const TEBESIR = { mavi: "#8fb0dc", ak: "#dfe6ec", sari: "#eadb8e", kizil: "#dc8f
 
 // hal(): Rude'un o anki { T, M, E, kalp } değerleri. Sözü olmayan şarkıda hiç çizmez.
 function sahneKur(tuval, kutu, yaziYeri, hal) {
-  const x = tuval.getContext("2d"), PI = Math.PI, sakin = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const asil = tuval.getContext("2d"), arka = document.createElement("canvas"), arkaX = arka.getContext("2d");
+  let x = asil, ortam = null, dunya = 0, dunyaZ = 0, arkaTaze = -1;
+  const PI = Math.PI, sakin = matchMedia("(prefers-reduced-motion:reduce)").matches;
   let satirlar = null, sirada, yerOku = () => null, acik = false, yol = 0, calisiyor = false, once = 0, zaman = 0, olcu = 1, renkler = {};
-  let eski = "gece", yeni = "gece", g = 1, cikis = 1, eskiG = 1, satir = -1, yazi = null, giden = null, plan = [];
+  const RUDE = { sekil: "rude", kadraj: 0, boya: 0 }, okunan = {};
+  let eski = RUDE, yeni = RUDE, g = 1, cikis = 1, eskiG = 1, akis = 1, satir = -1, yazi = null, giden = null, plan = sozPlani([], []), siradaCizim = [], siradaOrtam = null, cizim = [];
   let r = 1, cx = 0, cy = 0, W = 1, H = 1, X = 1, U = 1, A = 1, kaynama = 0, tohum = 0, kalin = 1;
   const kis = v => Math.min(1, Math.max(0, v)), yum = (a, b, v) => { v = kis((v - a) / (b - a)); return v * v * (3 - 2 * v); };
   const nk = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -161,7 +335,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     let boy = 0;
     const L = [0];
     for (let i = 1; i < n.length; i++) L.push(boy += Math.hypot(n[i][0] - n[i - 1][0], n[i][1] - n[i - 1][1]));
-    const son = boy * Math.min(1, p), adim = Math.max(3, Math.min(13, boy / 5)), c = [];
+    const son = boy * Math.min(1, p), adim = boy < 220 && n.length > 3 && n.length < 14 ? Math.max(1.2, boy / (n.length - 1) / 3) : boy < 30 ? Math.max(1.2, boy / 10) : Math.min(13, boy / 5), c = [];
     for (let s = 0, i = 1; ; s = Math.min(son, s + adim)) {
       while (i < L.length - 1 && L[i] < s) i++;
       const f = L[i] > L[i - 1] ? (s - L[i - 1]) / (L[i] - L[i - 1]) : 0, a = n[i - 1], b = n[i] || a;
@@ -381,15 +555,376 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       }
       hilal(ek, 0, -U * .42, .52, -.5, .3); yildizlar(ek, 18, t, .8, .3);
     },
+    // Rude'un tebeşirle çizilmiş hali: küresi, içinde müzikle kıvrılan çizgiler, çevresinde yörüngeleri.
+    rude(ek, t) {
+      const h = hal(), m = Math.min(1, h.M || 0), e = Math.min(1, h.E || 0), y = 1 + .03 * Math.sin(t * 1.1) + .05 * e;
+      ek(Array.from({ length: 31 }, (_, i) => { const o = -2 + i / 30 * 2 * PI * 1.01, q = .82 * y * (1 + (.012 + .03 * m + .02 * e) * Math.sin(o * 3 + t * 1.6) + .015 * Math.sin(o * 5 - t * 2.1)); return [Math.cos(o) * q, Math.sin(o) * q]; }), "kizil", 3.1, true, 0);
+      for (let k = 0; k < 4; k++) { const b = -.42 + k * .27, en = Math.sqrt(Math.max(0, .46 - b * b)); ek(Array.from({ length: 11 }, (_, i) => { const a = (i / 5 - 1) * en; return [a, b + (.05 + .1 * m + .07 * e) * Math.sin(a * 5 + t * (1.3 + k * .25) + k * 1.7) * (1 - (i / 5 - 1) ** 2 * .6)]; }), ["sari", "kizil", "mavi", "sari"][k], 2.2, true, .25 + k * .08); }
+      ek([[-.52, -.42], [-.38, -.57], [-.2, -.65]], "ak", 2.3, true, .5);
+      for (const [o, a, b, renk, v] of [[-.35, 1.32, .38, "ak", .5], [.5, 1.22, .3, "mavi", -.4]]) { const c = o + .05 * Math.sin(t * .6 + a); ek(don(cember(0, 0, a, b, .25, 2 * PI - .25, 34), c), renk, 1.8, true, .5, .8); const q = t * v * 1.6; ek(don(cember(Math.cos(q) * a, Math.sin(q) * b, .05, .05, 0, 2 * PI, 8), c), "sari", 2.6, true, .6); }
+    },
+    balon(ek, t) {
+      const a = .12 * Math.sin(t * .4), b = .1 * Math.sin(t * .7), c = (n, r, w, e, z) => ek(don(n, .04 * Math.sin(t * .5), a, b - .25), r, w, e, z);
+      c([[-.28, .8], [-.7, .25], [-.85, -.3], [-.55, -.85], [0, -1.05], [.55, -.85], [.85, -.3], [.7, .25], [.28, .8], [-.28, .8]], "kizil", 2.8, true, 0);
+      for (const k of [-.45, 0, .45]) c([[k * .5, .8], [k, .2], [k * 1.1, -.4], [0, -1.05]], "sari", 1.9, true, .15);
+      c([[-.26, .8], [-.18, 1.2]], "ak", 1.5, false, .3); c([[.26, .8], [.18, 1.2]], "ak", 1.5, false, .3); c([[-.2, 1.2], [.2, 1.2], [.15, 1.5], [-.15, 1.5], [-.2, 1.2]], "ak", 2.3, false, .35);
+      bulut(ek, -X * .68, .75, .32, .4); bulut(ek, X * .7, -.9, .28, .45, "mavi");
+    },
+    ucurtma(ek, t) {
+      const a = .35 + .15 * Math.sin(t * .8), b = -.5 + .1 * Math.sin(t * 1.1), c = (n, r, w, e, z) => ek(don(n, .45 + .12 * Math.sin(t * .9), a, b), r, w, e, z);
+      c([[0, -.85], [.55, -.15], [0, .75], [-.55, -.15], [0, -.85]], "kizil", 2.8, false, 0); c([[0, -.85], [0, .75]], "ak", 1.7, false, .12); c([[-.55, -.15], [.55, -.15]], "ak", 1.7, false, .16);
+      const n = Array.from({ length: 12 }, (_, i) => { const u = i / 11; return [a - .33 - u * (X * .8 + a - .3) * .8, b + .68 + u * 1.2 + .13 * Math.sin(u * 8 - t * 2) * (1 - u * .4)]; });
+      ek(n, "sari", 1.8, true, .25); for (const k of [3, 6, 9]) { const [p, q] = n[k]; ek([[p - .13, q - .1], [p - .1, q + .1], [p + .12, q - .1], [p + .1, q + .1], [p - .13, q - .1]], "mavi", 1.9, false, .4); }
+    },
+    kagitucak(ek, t) {
+      const b = .12 * Math.sin(t * .9), c = (n, r, w, z, i) => ek(don(n, -.12 + .06 * Math.sin(t * .9), .15, b - .1), r, w, false, z, i);
+      c([[1.05, -.65], [-1, -.1], [-.3, .15], [1.05, -.65]], "ak", 2.7, 0); c([[-.3, .15], [-.2, .68], [1.05, -.65]], "ak", 2.7, .12); c([[-.2, .68], [.08, .28]], "ak", 1.8, .22); c([[.08, .28], [.5, .5], [1.05, -.65]], "ak", 2.7, .2);
+      for (let i = 0; i < 9; i++) { const u = (i + t * .8 % 1) / 9, f = v => [-.6 - v * X * .9 + .55 * Math.sin(v * 5), .25 + v * 1.1 - .5 * Math.sin(v * 6.5)]; ek([f(u), f(u + .05)], "mavi", 1.9, false, .3, 1 - u); }
+    },
+    araba(ek, t) {
+      const z = .02 * Math.sin(t * 9), c = (n, r, w, e, d) => ek(n.map(p => [p[0], p[1] + z + .15]), r, w, e, d);
+      c([[-1.3, .5], [-1.35, .1], [-1.2, -.05], [-.75, -.12], [-.45, -.6], [.35, -.62], [.75, -.1], [1.25, .02], [1.35, .2], [1.32, .5]], "kizil", 2.9, false, 0); c([[-.52, .5], [.5, .5]], "kizil", 2.9, false, .1);
+      c([[-.58, -.12], [-.36, -.48], [-.05, -.48], [-.05, -.12], [-.58, -.12]], "ak", 1.9, false, .15); c([[.06, -.12], [.06, -.48], [.28, -.48], [.56, -.12], [.06, -.12]], "ak", 1.9, false, .18); c([[1.2, .08], [1.32, .14], [1.22, .22]], "sari", 2.4, true, .25);
+      for (const a of [-.9, .9]) { ek(cember(a, .65, .3), "ak", 2.7, true, .2); for (let i = 0; i < 3; i++) { const o = t * 4 + i * PI / 3; ek([[a - Math.cos(o) * .2, .65 - Math.sin(o) * .2], [a + Math.cos(o) * .2, .65 + Math.sin(o) * .2]], "mavi", 1.5, false, .3); } }
+      for (let i = 0; i < 5; i++) { const u = ((i / 5 - t * .3) % 1 + 1) % 1, a = (u * 2 - 1) * X; ek([[a, 1.02], [a + .3, 1.02]], "sari", 2.2, false, .3, yum(0, .1, u) * yum(1, .9, u)); }
+      for (const [a, b] of [[-1.75, -.1], [-1.7, .2]]) ek([[a, b], [a + .28, b]], "mavi", 1.7, false, .35, .5 + .5 * Math.sin(t * 7 + a)); bulut(ek, -X * .45, -1.35, .32, .35); hilal(ek, X * .6, -1.4, .26, -.5, .35);
+    },
+    kapi(ek, t) {
+      // Aralık kapıdan ışık sızar.
+      ek([[-.62, 1.1], [-.62, -1.1], [.62, -1.1], [.62, 1.1]], "ak", 2.9, false, 0); const a = .5 + .06 * Math.sin(t * .6), u = .62 - 1.24 * a;
+      ek([[-.62, -1.1], [u - .1, -.92], [u - .1, 1.34], [-.62, 1.1]], "kizil", 2.7, false, .12); for (const [p, q] of [[-.7, -.05], [.15, .95]]) ek([[-.52, p], [u - .22, p + .12], [u - .22, q + .16], [-.52, q], [-.52, p]], "kizil", 1.7, false, .22); ek(cember(u - .2, .16, .05), "sari", 2.4, true, .3);
+      for (let i = 0; i < 6; i++) { const k = i / 5; ek([[u + .05 + k * (.5 - u), 1.16], [u - .2 + k * (1.5 - u), 1.16 + .5 + .1 * Math.sin(t + i)]], "sari", 1.9, false, .3 + i * .02, .75); }
+      for (let i = 0; i < 5; i++) ek([[.0 + (i % 2) * .25, -.75 + i * .38], [.1 + (i % 2) * .25, -.68 + i * .38]], "sari", 2.2, false, .4, .5 + .5 * Math.sin(t * 1.5 + i * 2));
+      ek([[-X, 1.1], [-.62, 1.1]], "mavi", 1.8, false, .1, .7); ek([[.62, 1.1], [X, 1.1]], "mavi", 1.8, false, .1, .7);
+    },
+    ev(ek, t) {
+      ek([[-.8, 1], [-.8, -.1], [.8, -.1], [.8, 1]], "ak", 2.8, false, 0); ek([[-1.05, -.05], [0, -.95], [1.05, -.05]], "kizil", 3, false, .1); ek([[.4, -.62], [.4, -1], [.64, -1], [.64, -.42]], "ak", 2.2, false, .18);
+      ek([[-.15, 1], [-.15, .35], [.22, .35], [.22, 1]], "mavi", 2.4, false, .2); ek([[.14, .68], [.15, .72]], "sari", 2.6, false, .3);
+      for (const a of [-.52, .52]) { ek([[a - .17, .15], [a + .17, .15], [a + .17, .48], [a - .17, .48], [a - .17, .15]], "sari", 2.3, false, .24, .7 + .3 * Math.sin(t * .8 + a * 3)); ek([[a, .15], [a, .48]], "sari", 1.5, false, .3); }
+      for (let i = 0; i < 3; i++) { const u = (i / 3 + t * .1) % 1; ek(cember(.52 + .3 * u + .08 * Math.sin(t + i), -1.1 - u * .9, .07 + .14 * u, .06 + .11 * u), "mavi", 1.8, true, .35, yum(0, .15, u) * (1 - u)); }
+      ek([[-X, 1.02], [-.4, 1], [X, 1.03]], "mavi", 2, true, .1); hilal(ek, -X * .68, -1.35, .27, -.5, .35); yildizlar(ek, 16, t, .9, .4);
+    },
+    kelebek(ek, t) {
+      const k = .62 + .38 * Math.abs(Math.cos(t * 1.7)), b = .1 * Math.sin(t * 1.1);
+      for (const y of [-1, 1]) { const c = (n, r, w, d) => ek(don(n.map(p => [y * p[0] * k, p[1]]), .2, 0, b), r, w, true, d);
+        c([[.06, -.2], [.4, -.85], [.95, -1.1], [1.25, -.8], [1.1, -.25], [.6, .05], [.06, .05]], "kizil", 2.8, 0); c([[.06, .08], [.6, .15], [.95, .5], [.8, .95], [.45, 1], [.18, .6], [.06, .25]], "sari", 2.7, .1);
+        c([[.25, -.25], [.55, -.7], [.95, -.82], [.9, -.4], [.25, -.1]], "ak", 1.6, .2); c(cember(.6, .6, .15), "mavi", 1.9, .25); c([[.03, -.45], [.12, -.8], [.3, -.95]], "ak", 1.7, .25); }
+      ek(don([[0, -.45], [-.07, -.1], [0, .65], [.07, -.1], [0, -.45]], .2, 0, b), "ak", 2.6, true, .05);
+      for (let i = 0; i < 6; i++) { const u = i / 6; ek([[-.5 - u * X * .8, 1.1 - .35 * Math.sin(u * 7)], [-.55 - u * X * .8, 1.1 - .35 * Math.sin(u * 7 + .4)]], "mavi", 1.9, false, .35, .9 - .7 * u); }
+    },
+    agac(ek, t) {
+      for (const y of [-1, 1]) ek([[y * .3, 1.25], [y * .13, .8], [y * .12, .2]], "ak", 2.7, true, 0); ek([[-.1, .35], [-.45, -.15]], "ak", 2, false, .1); ek([[.1, .25], [.4, -.25]], "ak", 2, false, .1); ek([[0, .2], [0, -.5]], "ak", 2, false, .12);
+      ek([[-.2, .3], [-.75, .35], [-1.1, 0], [-1, -.45], [-.75, -.7], [-.6, -1.1], [-.1, -1.3], [.4, -1.2], [.75, -.85], [1.1, -.55], [1.12, 0], [.75, .32], [.2, .3]].map((p, i) => [p[0] + .025 * Math.sin(t + i), p[1]]), "kizil", 2.8, true, .1);
+      for (let i = 0; i < 10; i++) { const a = (nk(i, 2) * 2 - 1) * .8, b = -.9 + nk(i, 5) * .95; ek([[a - .08, b], [a, b - .07], [a + .08, b]], "sari", 1.8, true, .25, .8); }
+      for (let i = 0; i < 9; i++) { const u = (nk(i, 1) + t * .07) % 1, a = (nk(i, 3) * 2 - 1) * X * .9 + .2 * Math.sin(t + i), b = .1 + u * (A - .3), o = t * .8 + i; ek(don([[-.11, 0], [0, -.06], [.12, 0], [0, .06], [-.11, 0]], o, a, b), i % 2 ? "sari" : "kizil", 2, true, .35, yum(0, .1, u) * yum(1, .85, u)); }
+      ek([[-X * .8, 1.27], [-.3, 1.25]], "mavi", 1.9, false, .1); ek([[.3, 1.25], [X * .8, 1.28]], "mavi", 1.9, false, .1);
+    },
+    fener(ek, t) {
+      ek([[-.38, 1.1], [-.22, -.6], [.22, -.6], [.38, 1.1]], "ak", 2.8, false, 0); for (const [a, b] of [[-.15, .27], [.3, .31], [.72, .35]]) ek([[-b, a + .1], [b, a - .08]], "kizil", 3, false, .1 + b * .2);
+      ek([[-.32, -.6], [.32, -.6]], "ak", 2.6, false, .15); ek([[-.18, -.6], [-.18, -.95], [.18, -.95], [.18, -.6]], "sari", 2.3, false, .18); ek([[-.26, -.95], [0, -1.25], [.26, -.95], [-.26, -.95]], "kizil", 2.6, false, .2);
+      const s = .35 * Math.sin(t * .6); for (const y of [-1, 1]) for (const k of [-.24, 0, .24]) { const o = y * s + k; ek([[y * .3, -.78 + o * .2], [y * X * 1.02, -.78 + o * X * .85]], "sari", k ? 2.1 : 1.5, false, .3, k ? .95 : .5); }
+      ek([[-.9, 1.3], [-.6, 1.08], [0, 1.02], [.55, 1.1], [.9, 1.3]], "ak", 2.2, true, .1); for (const [b, k] of [[1.28, 0], [1.5, 2]]) ek(Array.from({ length: 25 }, (_, i) => [(i / 12 - 1) * X, b + .05 * Math.sin(i * .9 + t * 1.2 + k)]), "mavi", 2, true, .25);
+    },
+    plak(ek, t) {
+      ek(cember(0, 0, 1.15, 1.15, 0, 2 * PI, 34), "ak", 3, true, 0); for (const [s, o] of [[.97, 0], [.8, 2], [.63, 4]]) ek(cember(0, 0, s, s, o + t * .8, o + t * .8 + 4.6, 28), "mavi", 1.5, true, .1, .7);
+      ek(cember(0, 0, .38), "kizil", 2.7, true, .15); ek(cember(0, 0, .05), "ak", 2.4, true, .2); for (let i = 0; i < 2; i++) { const o = t * .8 + i * PI; ek([[Math.cos(o) * .16, Math.sin(o) * .16], [Math.cos(o) * .3, Math.sin(o) * .3]], "sari", 2, false, .25); }
+      ek(cember(1.32, -1.1, .13), "sari", 2.4, true, .25); ek([[1.3, -.98], [1.2, -.1], [.72, .42]], "sari", 2.7, false, .3); ek([[.78, .32], [.62, .5]], "sari", 4.5, false, .35);
+      for (let i = 0; i < 4; i++) { const u = (i / 4 + t * .11) % 1, a = -X * .75 + .25 * Math.sin(t + i * 2) + (i % 2) * X * 1.45, b = 1.1 - 2.9 * u, f = yum(0, .15, u) * yum(1, .8, u); ek(cember(a, b, .09, .07), i % 2 ? "kizil" : "sari", 2.4, true, .3, f); ek([[a + .09, b], [a + .09, b - .38], [a + .26, b - .27]], i % 2 ? "kizil" : "sari", 2.1, false, .3, f); }
+    },
+    mum(ek, t) {
+      ek([[-.28, 1.2], [-.28, -.1], [-.15, -.02], [-.05, -.12], [.1, 0], [.28, -.1], [.28, 1.2]], "ak", 2.8, false, 0); ek([[.28, .02], [.2, .3], [.12, .3], [.1, .05]], "ak", 1.8, true, .1); ek([[0, -.1], [.02, -.32]], "ak", 2.2, false, .12);
+      ek([[-.7, 1.2], [-.55, 1.38], [.55, 1.38], [.7, 1.2], [-.7, 1.2]], "mavi", 2.5, false, .1); ek(cember(.84, 1.24, .14, .11), "mavi", 2.2, true, .15);
+      const s = .06 * Math.sin(t * 3) + .04 * Math.sin(t * 5.3); ek([[0, -.28], [-.2, -.5], [-.12 + s, -.85], [s * 2, -1.2], [.14 + s, -.85], [.22, -.5], [0, -.28]], "sari", 2.9, true, .15); ek([[0, -.35], [-.08, -.52], [s, -.78], [.09, -.52], [0, -.35]], "kizil", 2, true, .2);
+      for (let i = 0; i < 12; i++) { const o = -PI + i * PI / 11 * 1 + .0, q = 1.05 + .07 * Math.sin(t * 2 + i); ek([[Math.cos(o) * .55, -.65 + Math.sin(o) * .75], [Math.cos(o) * q, -.65 + Math.sin(o) * q]], "sari", 1.7, false, .3 + i * .01, .35 + .25 * Math.sin(t * 2.2 + i * 1.3)); }
+    },
+    salincak(ek, t) {
+      // Dalda salınan boş salıncak.
+      const o = .32 * Math.sin(t * 1.25), c = (n, r, w, d) => ek(don(n, o, 0, -1.15), r, w, false, d);
+      ek([[-X * 1.02, -1.35], [-X * .4, -1.22], [.4, -1.2], [X * .75, -1.38]], "ak", 3, true, 0); ek([[X * .3, -1.22], [X * .55, -1.6]], "ak", 2.2, false, .08); for (let i = 0; i < 7; i++) { const a = -X * .85 + i * X * .26; ek([[a, -1.3], [a + .1, -1.5 + .03 * Math.sin(t + i)], [a + .24, -1.52], [a + .12, -1.34], [a, -1.3]], "mavi", 2, true, .15 + i * .02); }
+      c([[-.35, 0], [-.38, 1.9]], "sari", 2.1, .15); c([[.35, 0], [.38, 1.9]], "sari", 2.1, .18); c([[-.52, 1.9], [.52, 1.9], [.52, 2.02], [-.52, 2.02], [-.52, 1.9]], "kizil", 2.7, .25);
+      for (let i = 0; i < 6; i++) { const a = -X * .7 + i * X * .28; ek([[a - .06, 1.45], [a, 1.3], [a + .07, 1.45]], "mavi", 1.7, false, .3, .7); }
+    },
+    telefon(ek, t) {
+      const z = Math.sin(t * .9) > .2 ? .025 * Math.sin(t * 40) : 0, c = (n, r, w, e, d) => ek(don(n, z, 0, .1), r, w, e, d);
+      c([[-.95, .95], [-.72, .1], [-.4, -.15], [.4, -.15], [.72, .1], [.95, .95], [-.95, .95]], "kizil", 2.9, false, 0); c(cember(0, .42, .34), "ak", 2.5, true, .12); c(cember(0, .42, .11), "ak", 2, true, .16);
+      for (let i = 0; i < 8; i++) { const o = i / 8 * 2 * PI; c(cember(Math.cos(o) * .225, .42 + Math.sin(o) * .225, .035, .035, 0, 2 * PI, 6), "sari", 1.7, true, .2); }
+      c([[-1.05, -.15], [-1.05, -.5], [-.6, -.78], [0, -.85], [.6, -.78], [1.05, -.5], [1.05, -.15], [.62, -.15], [.55, -.42], [0, -.5], [-.55, -.42], [-.62, -.15], [-1.05, -.15]], "ak", 2.8, false, .1);
+      for (const y of [-1, 1]) for (let i = 0; i < 3; i++) { const q = 1.3 + i * .17; ek(cember(0, -.35, q, q, y > 0 ? -.75 : PI + .15, y > 0 ? -.15 : PI + .75, 6), "sari", 2.1, true, .3, z ? 1 : .2); }
+      ek(Array.from({ length: 40 }, (_, i) => [-.95 - i * .024 + .07 * Math.cos(i * 1.3), .9 + .004 * i * i * .2 + .07 * Math.sin(i * 1.3)]), "mavi", 1.7, true, .3);
+    },
+    tac(ek, t) {
+      const b = .05 * Math.sin(t * .8); ek([[-.95, .65], [-1.1, -.45], [-.52, .05], [0, -.85], [.52, .05], [1.1, -.45], [.95, .65], [-.95, .65]].map(p => [p[0], p[1] + b]), "sari", 3, false, 0); ek([[-.92, .42], [.92, .42]].map(p => [p[0], p[1] + b]), "sari", 2, false, .15);
+      for (const [a, c] of [[-1.1, -.58], [0, -.99], [1.1, -.58]]) ek(cember(a, c + b, .11), "kizil", 2.5, true, .2); for (const a of [-.5, 0, .5]) ek([[a - .1, .2 + b], [a, .07 + b], [a + .1, .2 + b], [a, .33 + b], [a - .1, .2 + b]], a ? "mavi" : "kizil", 2.2, false, .25);
+      for (let i = 0; i < 7; i++) { const o = PI + .25 + i * .44, k = .5 + .5 * Math.sin(t * 2 + i * 2); ek([[Math.cos(o) * 1.4, -.2 + Math.sin(o) * 1.3], [Math.cos(o) * (1.5 + .15 * k), -.2 + Math.sin(o) * (1.4 + .15 * k)]], "ak", 2, false, .35, .3 + .7 * k); }
+    },
+    balik(ek, t) {
+      for (const [a, b, s, renk, h, d] of [[-.1, -.1, 1, "kizil", .35, 0], [.95, -1.05, .42, "sari", .5, .15], [-.9, 1, .38, "mavi", .42, .2]]) {
+        const k = .18 * Math.sin(t * 3 + d * 20), x0 = a + .22 * Math.sin(t * h), c = (n, r, w, e, z) => ek(n.map(p => [x0 + p[0] * s, b + .07 * Math.sin(t + a) + p[1] * s]), r, w, e, d + z);
+        c([[-1, 0], [-.6, -.42], [0, -.52], [.5, -.25], [.75, 0], [.5, .25], [0, .5], [-.6, .4], [-1, 0]], renk, 2.8, true, 0); c([[.72, 0], [1.15, -.38 + k], [1.02, k], [1.15, .38 + k], [.72, 0]], renk, 2.6, false, .08);
+        c(cember(-.62, -.1, .07), "ak", 2.3, true, .12); if (s > .5) { c([[-.35, -.35], [-.24, 0], [-.35, .33]], "ak", 1.8, true, .15); for (let i = 0; i < 5; i++) c([[-.05 + (i % 3) * .22, -.2 + (i > 2 ? .3 : 0)], [.05 + (i % 3) * .22, -.1 + (i > 2 ? .3 : 0)], [-.05 + (i % 3) * .22, 0 + (i > 2 ? .3 : 0)]], "sari", 1.7, true, .2); }
+      }
+      for (let i = 0; i < 7; i++) { const u = (nk(i, 1) + t * .1) % 1; ek(cember(-1.3 + (i % 3) * .2 + .08 * Math.sin(t * 2 + i) + (i > 4 ? 1.9 : 0), .1 - u * 2, .04 + .06 * nk(i, 2)), "ak", 1.8, true, .3, yum(0, .1, u) * (1 - u)); }
+      for (const a of [-X * .8, X * .78]) for (const k of [0, .2]) ek(Array.from({ length: 8 }, (_, i) => [a + k + .1 * Math.sin(i * .9 + t * 1.3 + k * 9), 1.5 - i * .17]), "mavi", 2.1, true, .3, .8);
+    },
+    merdiven(ek, t) {
+      // Bulutlara çıkan basamaklar.
+      const n = []; for (let i = 0; i < 8; i++) n.push([-1.25 + i * .28, 1.25 - i * .25], [-1.25 + (i + 1) * .28, 1.25 - i * .25]); ek(n, "ak", 2.9, false, 0); ek(n.map(p => [p[0] + .38, p[1] + .22]), "ak", 1.9, false, .12, .7);
+      for (let i = 0; i < 8; i++) ek([[-1.25 + (i + 1) * .28, 1.25 - i * .25], [-.87 + (i + 1) * .28, 1.47 - i * .25]], "mavi", 1.6, false, .15 + i * .02, .8);
+      bulut(ek, .95 + .03 * Math.sin(t * .5), -.82, .6, .25); bulut(ek, -X * .6, -1.1, .32, .35, "mavi"); for (let i = 0; i < 7; i++) { const o = -PI + .35 + i * .4; ek([[.95 + Math.cos(o) * .75, -1.1 + Math.sin(o) * .5], [.95 + Math.cos(o) * (.95 + .05 * Math.sin(t * 2 + i)), -1.1 + Math.sin(o) * .7]], "sari", 2.1, false, .35); } yildizlar(ek, 14, t, .9, .4);
+    },
+    dag(ek, t) {
+      ek(cember(.55, -.55, .42, .42, 0, 2 * PI), "sari", 2.7, true, .2); ek([[-X, .95], [-1.15, .1], [-.95, .25], [-.25, -1.15], [.1, -.55], [.3, -.72], [.85, .25], [1.05, .05], [X, .95]], "mavi", 3, false, 0);
+      ek([[-.62, -.42], [-.42, -.25], [-.28, -.5], [-.12, -.22], [.08, -.5]], "ak", 2.2, false, .15); ek([[-.25, -1.15], [-.12, -.6], [-.2, -.1], [.05, .4]], "mavi", 1.5, true, .2, .6);
+      // Zirvede bayrak dalgalanır.
+      ek([[-.25, -1.15], [-.25, -1.62]], "ak", 2, false, .25); ek([[-.25, -1.6], [-.05, -1.63 + .04 * Math.sin(t * 4)], [.2, -1.52 + .05 * Math.sin(t * 4 + 1)], [-.02, -1.44 + .04 * Math.sin(t * 4 + 2)], [-.25, -1.4]], "kizil", 2.4, true, .3);
+      for (let i = 0; i < 7; i++) { const a = -X * .85 + i * X * .28, s = .14 + .1 * nk(i, 2); ek([[a - s, 1.2], [a, 1.2 - s * 2.6], [a + s, 1.2], [a - s, 1.2]], "ak", 1.9, false, .3 + i * .01, .8); } bulut(ek, -X * .62 + .1 * Math.sin(t * .2), -.85, .3, .35);
+    },
+    anahtar(ek, t) {
+      const c = (n, r, w, e, d) => ek(don(n, .5 + .07 * Math.sin(t * .8)), r, w, e, d); c(cember(-.85, 0, .46), "sari", 3, true, 0); c(cember(-.85, 0, .26), "sari", 2, true, .1);
+      c([[-.4, -.09], [1.25, -.09], [1.25, .48], [1.03, .48], [1.03, .1], [.84, .1], [.84, .36], [.62, .36], [.62, .1], [-.4, .1]], "sari", 2.9, false, .1); c([[-.85, -.46], [-.95, -.8], [-.72, -.98], [-.6, -.7], [-.85, -.46]], "kizil", 2.2, true, .25);
+      for (let i = 0; i < 8; i++) { const o = i / 8 * 2 * PI + .2, k = .5 + .5 * Math.sin(t * 2.2 + i * 1.9); ek([[Math.cos(o) * 1.5, Math.sin(o) * 1.25], [Math.cos(o) * (1.58 + .1 * k), Math.sin(o) * (1.33 + .1 * k)]], "ak", 2, false, .3, .25 + .7 * k); }
+    },
+    sise(ek, t) {
+      const c = (n, r, w, e, d) => ek(don(n, -.95 + .1 * Math.sin(t * .9), 0, .05 + .07 * Math.sin(t * 1.1)), r, w, e, d);
+      c([[-.2, -1.1], [-.2, -.6], [-.48, -.3], [-.5, .9], [-.4, 1.02], [.4, 1.02], [.5, .9], [.48, -.3], [.2, -.6], [.2, -1.1], [-.2, -1.1]], "mavi", 2.8, false, 0); c([[-.14, -1.1], [-.12, -1.32], [.12, -1.32], [.14, -1.1]], "kizil", 2.5, false, .12);
+      c([[-.25, -.15], [.25, -.15], [.25, .75], [-.25, .75], [-.25, -.15]], "sari", 2.2, false, .18); for (let i = 0; i < 4; i++) c([[-.15, .05 + i * .17], [.15 - (i % 2) * .08, .05 + i * .17]], "ak", 1.6, false, .25);
+      for (const [b, k, s] of [[.72, 0, .1], [1.02, 2, .09], [1.32, 4, .08]]) ek(Array.from({ length: 29 }, (_, i) => [(i / 14 - 1) * X, b + s * Math.sin(i * .8 + t * 1.1 + k)]), k === 2 ? "ak" : "mavi", 2.1, true, .2); hilal(ek, X * .6, -1.25, .3, -.5, .3); yildizlar(ek, 14, t, .9, .35);
+    },
+    kadeh(ek, t) {
+      const v = .5 + .5 * Math.sin(t * .9), o = .16 + .07 * v;
+      for (const y of [-1, 1]) { const c = (n, r, w, e, d) => ek(don(n.map(p => [p[0] * y, p[1]]), y * o * -1, y * (.62 - .03 * v), .1), r, w, e, d);
+        c([[-.4, -1], [-.42, -.55], [-.26, -.15], [0, -.02], [.26, -.15], [.42, -.55], [.4, -1]], "ak", 2.7, true, 0); c([[-.4, -1], [.4, -1]], "ak", 2, false, .1); c([[0, -.02], [0, .8]], "ak", 2.5, false, .12); c([[-.34, .84], [0, .78], [.34, .84]], "ak", 2.6, true, .16);
+        c([[-.41, -.6 + .03 * Math.sin(t * 2)], [0, -.64], [.41, -.6 - .03 * Math.sin(t * 2)]], "kizil", 2.4, true, .2); for (let i = 0; i < 3; i++) { const u = (i / 3 + t * .25) % 1; c(cember(-.15 + i * .14, -.15 - u * .42, .03, .03, 0, 2 * PI, 6), "sari", 1.7, true, .25); } }
+      for (let i = 0; i < 7; i++) { const a = -PI + .45 + i * .375; ek([[Math.cos(a) * .22, -1.2 + Math.sin(a) * .22], [Math.cos(a) * (.4 + .12 * v), -1.2 + Math.sin(a) * (.4 + .12 * v)]], "sari", 2.2, false, .3, .3 + .7 * v); }
+    },
+    sehir(ek, t) {
+      const B = [[-1, .75], [-.72, 1.25], [-.44, .6], [-.16, 1.75], [.12, 1.05], [.4, 1.45], [.68, .8]], e = X * .29, n = [[-X * 1.02, 1.1]]; for (const [a, h] of B) n.push([a * X, 1.1 - h], [a * X + e * .92, 1.1 - h]), n.push([a * X + e * .92, 1.1 - h * .4]); n.push([X * 1.02, 1.1]); ek(n, "mavi", 2.8, false, 0);
+      let no = 0; for (const [a, h] of B) for (let y = 0; y < Math.floor(h / .3); y++) for (const k of [.28, .62]) { no++; if (nk(no, 3) < .3) continue; const p = a * X + e * k, q = 1.1 - h + .16 + y * .28; ek([[p, q], [p + .07, q], [p + .07, q + .1], [p, q + .1], [p, q]], "sari", 1.7, false, .2 + .2 * nk(no, 1), nk(no, Math.floor(t * .35 + nk(no, 8) * 5)) > .3 ? 1 : .2); }
+      const a = -.16 * X + e * .46; ek([[a, -.65], [a, -1.05]], "ak", 2, false, .2); ek([[a - .03, -1.08], [a + .03, -1.05]], "kizil", 4, false, .3, .5 + .5 * Math.sin(t * 3)); hilal(ek, X * .62, -1.25, .34, -.5, .2); yildizlar(ek, 20, t, .9, .35);
+    },
+    lamba(ek, t) {
+      // Sokak lambasının altında boş bank.
+      ek([[-.65, 1.3], [-.65, -.95], [-.5, -1.2], [-.2, -1.25], [-.05, -1.1]], "ak", 2.8, true, 0); ek([[-.3, -.85], [-.05, -1.1], [.2, -.85], [-.3, -.85]], "ak", 2.6, false, .1); ek([[-.85, 1.3], [-.45, 1.3]], "ak", 3, false, .1); ek(cember(-.05, -.8, .1, .1, 0, PI, 8), "sari", 2.6, true, .15);
+      for (let i = 0; i < 5; i++) { const k = i / 4; ek([[-.28 + k * .46, -.68], [-.9 + k * 2, 1.1]], "sari", 1.5, false, .2 + i * .02, .3 + .12 * Math.sin(t * 1.3 + i)); }
+      ek([[-.1, .7], [1.2, .7]], "kizil", 2.8, false, .2); ek([[-.1, .8], [1.2, .8]], "kizil", 2, false, .22); for (const b of [.2, .4]) ek([[-.05, b], [1.15, b]], "kizil", 2.5, false, .24); for (const a of [.05, 1.05]) ek([[a, .15], [a, 1.28]], "ak", 2.3, false, .26); ek([[-X, 1.3], [X, 1.3]], "mavi", 1.9, false, .1, .8);
+      for (let i = 0; i < 2; i++) { const o = t * (1.3 + i * .5) + i * 3; ek([[-.05 + .35 * Math.cos(o), -.55 + .2 * Math.sin(o * 1.3)], [-.02 + .35 * Math.cos(o), -.59 + .2 * Math.sin(o * 1.3)]], "ak", 2.6, false, .35); } yildizlar(ek, 16, t, .9, .35);
+    },
+    kedi(ek, t) {
+      // Çatıda aya bakan kedi, arkadan.
+      hilal(ek, .75, -.95, .48, -.5, .1); const k = .25 * Math.sin(t * 1.1);
+      ek([[-.75, .75], [-.78, .2], [-.55, -.2], [-.42, -.35]], "ak", 2.8, true, 0); ek([[.25, .75], [.28, .2], [.05, -.2], [-.08, -.35]], "ak", 2.8, true, .04);
+      ek([[-.42, -.35], [-.58, -.58], [-.55, -.78], [-.52, -1.08], [-.36, -.88], [-.14, -.88], [.02, -1.08], [.05, -.78], [.08, -.58], [-.08, -.35]], "ak", 2.8, false, .1);
+      ek([[.2, .7], [.55, .72], [.85, .5], [.9 + k * .5, .15], [.75 + k, -.05]], "ak", 2.8, true, .2); ek([[-.25, .1], [-.25, .6]], "mavi", 1.6, false, .25, .6); for (const y of [-1, 1]) for (const b of [-.02, .06]) ek([[-.25 + y * .28, -.6 + b], [-.25 + y * .55, -.64 + b * 2.2]], "mavi", 1.5, false, .28);
+      ek([[-X, 1.15], [-.3, .76], [.35, .76], [X, 1.15]], "kizil", 2.8, false, .12); for (let i = 0; i < 7; i++) { const a = -X * .78 + i * X * .26, b = .95 + Math.abs(a) * .12; ek([[a - .14, b], [a, b + .12], [a + .14, b]], "kizil", 1.8, true, .25, .8); } yildizlar(ek, 20, t, 1, .3);
+    },
+    bisiklet(ek, t) {
+      const o = -t * 1.6; for (const a of [-.82, .82]) { ek(cember(a, .55, .55, .55, 0, 2 * PI, 26), "ak", 2.8, true, a > 0 ? .06 : 0); for (let i = 0; i < 4; i++) { const k = -o + i * PI / 4; ek([[a - Math.cos(k) * .5, .55 - Math.sin(k) * .5], [a + Math.cos(k) * .5, .55 + Math.sin(k) * .5]], "mavi", 1.3, false, .15, .7); } }
+      ek([[-.82, .55], [-.35, -.25], [.52, -.25], [-.05, .55], [-.82, .55]], "kizil", 2.9, false, .12); ek([[-.05, .55], [-.42, -.42]], "kizil", 2.6, false, .18); ek([[.82, .55], [.48, -.5], [.78, -.62], [.9, -.48]], "kizil", 2.7, false, .2); ek([[-.62, -.46], [-.2, -.44]], "ak", 3.6, false, .25);
+      ek(cember(-.05, .55, .12), "sari", 2.2, true, .25); ek([[-.05 + Math.cos(-o) * .25, .55 + Math.sin(-o) * .25], [-.05 - Math.cos(-o) * .25, .55 - Math.sin(-o) * .25]], "sari", 2.4, false, .28);
+      // Önünde çiçekli sepet.
+      ek([[.72, -.45], [1.2, -.45], [1.12, -.08], [.8, -.08], [.72, -.45]], "sari", 2.2, false, .28); for (const [a, b] of [[.82, -.62], [1, -.74], [1.15, -.6]]) ek(cember(a, b, .1, .09, 0, 5.6, 10), "kizil", 2, true, .33); ek([[-X, 1.12], [X, 1.12]], "mavi", 2, false, .1); for (let i = 0; i < 4; i++) { const u = ((i / 4 - t * .12) % 1 + 1) % 1, a = (u * 2 - 1) * X; ek([[a - .06, 1.12], [a, .98], [a + .07, 1.12]], "mavi", 1.7, false, .3, yum(0, .1, u) * yum(1, .9, u)); } bulut(ek, -X * .5, -1.15, .34, .3);
+    },
+    elmas(ek, t) {
+      ek([[-1.1, -.35], [-.65, -.85], [.65, -.85], [1.1, -.35], [0, 1.1], [-1.1, -.35]], "mavi", 3, false, 0); ek([[-1.1, -.35], [1.1, -.35]], "mavi", 2.3, false, .1); ek([[-.65, -.85], [-.4, -.35], [0, -.85], [.4, -.35], [.65, -.85]], "ak", 2, false, .15); ek([[-.4, -.35], [0, 1.1], [.4, -.35]], "ak", 2, false, .2);
+      for (let i = 0; i < 6; i++) { const [a, b] = [[-1.35, -.95], [1.3, -1.05], [1.35, .35], [-1.25, .5], [.1, -1.35], [-.7, 1.1]][i], s = .2 * Math.max(.15, Math.sin(t * 1.5 + i * 1.7)); ek([[a - s, b], [a + s, b]], "sari", 2.1, false, .3); ek([[a, b - s * 1.3], [a, b + s * 1.3]], "sari", 2.1, false, .3); }
+    },
+    telkuslari(ek, t) {
+      // Telde yan yana iki kuş.
+      const tel = a => .5 + .16 * Math.cos(a / X * 1.5) + .012 * Math.sin(t * 2); for (const k of [0, .42]) ek(Array.from({ length: 17 }, (_, i) => { const a = (i / 8 - 1) * X * 1.02; return [a, tel(a) + k]; }), "mavi", k ? 1.7 : 2.3, true, k * .3, k ? .6 : 1);
+      for (const y of [-1, 1]) { const b = .02 * Math.sin(t * 2.2 + y), yak = .05 * Math.max(0, Math.sin(t * .5)), c = (n, r, w, e, d) => ek(n.map(p => [y * (.48 - yak + p[0]), p[1] + b]), r, w, e, d), r = y > 0 ? "kizil" : "ak";
+        c([[-.28, -.38], [-.34, -.1], [-.22, .35], [.05, .56], [.3, .4], [.42, .05], [.3, -.3], [.12, -.52]], r, 2.8, true, .08); c([[.12, -.52], [0, -.78], [-.2, -.78], [-.32, -.6], [-.28, -.38]], r, 2.8, true, .14); c([[-.32, -.64], [-.45, -.55], [-.3, -.5]], "sari", 2.4, false, .2); c([[-.14, -.62], [-.11, -.59]], "ak", 3.2, false, .22);
+        c([[.05, -.15], [.32, .05], [.42, .38], [.15, .3], [.02, .05]], r, 2, true, .22); c([[.25, .42], [.42, .9], [.56, .85], [.38, .3]], r, 2.3, false, .24); c([[-.04, .55], [-.05, .66]], "sari", 2, false, .26); c([[.1, .54], [.1, .66]], "sari", 2, false, .26); }
+      for (let i = 0; i < 3; i++) { const u = (i / 3 + t * .14) % 1, a = -.05 + .22 * Math.sin(t + i * 2), b = -1 - u * .8, f = yum(0, .2, u) * (1 - u); ek(cember(a, b, .07, .055), "sari", 2.2, true, .3, f); ek([[a + .07, b], [a + .07, b - .28], [a + .18, b - .2]], "sari", 1.9, false, .3, f); }
+    },
+    zarf(ek, t) {
+      const c = (n, r, w, e, d) => ek(don(n, -.1 + .04 * Math.sin(t * .8), 0, .06 * Math.sin(t)), r, w, e, d); c([[-1.15, -.5], [1.15, -.5], [1.15, .95], [-1.15, .95], [-1.15, -.5]], "ak", 2.9, false, 0); c([[-1.15, .95], [-.2, .2]], "ak", 2, false, .12); c([[1.15, .95], [.2, .2]], "ak", 2, false, .14); c([[-1.15, -.5], [0, .4], [1.15, -.5]], "ak", 2.6, false, .1);
+      c(cember(0, .36, .2), "kizil", 2.8, true, .22); c([[-.07, .36], [0, .28], [.08, .36], [0, .45], [-.07, .36]], "kizil", 2, false, .26); c([[-.8, -.5], [-.8, -1.15], [.8, -1.15], [.8, -.5]], "sari", 2.3, false, .2); for (let i = 0; i < 3; i++) c([[-.6, -.98 + i * .17], [.6 - i * .22, -.98 + i * .17]], "mavi", 1.7, true, .28 + i * .03);
+    },
+    gul(ek, t) {
+      const s = .05 * Math.sin(t * .7), c = (n, r, w, e, d) => ek(don(n, s, 0, 1.4).map(p => p), r, w, e, d), y0 = -2.0;
+      c(Array.from({ length: 30 }, (_, i) => { const o = i * .52, q = .05 + i * .0125; return [Math.cos(o) * q, y0 + Math.sin(o) * q * .85]; }), "kizil", 2.5, true, 0);
+      c([[-.38, y0 - .1], [-.62, y0 - .25], [-.72, y0 + .15], [-.5, y0 + .55], [0, y0 + .78], [.5, y0 + .55], [.72, y0 + .15], [.62, y0 - .25], [.38, y0 - .1]], "kizil", 2.9, true, .12); c([[-.68, y0 + .05], [-.3, y0 + .32], [0, y0 + .75]], "kizil", 2.2, true, .2); c([[.68, y0 + .05], [.3, y0 + .32], [.02, y0 + .5]], "kizil", 2.2, true, .22); c([[-.5, y0 - .25], [-.3, y0 - .55], [.1, y0 - .6], [.45, y0 - .42], [.55, y0 - .22]], "kizil", 2.5, true, .1);
+      c([[0, y0 + .8], [.05, -.6], [0, .1]], "mavi", 2.9, true, .25); c([[-.35, y0 + .68], [-.15, y0 + .82], [0, y0 + .8], [.15, y0 + .84], [.35, y0 + .68]], "mavi", 2.1, true, .28); for (const [b, y] of [[-.55, 1], [-.25, -1]]) { c([[.03, b], [y * .3, b - .3], [y * .75, b - .32], [y * .55, b - .02], [.03, b]], "mavi", 2.4, true, .32); c([[.03, b], [y * .6, b - .22]], "mavi", 1.4, false, .36); }
+      for (let i = 0; i < 3; i++) { const u = (i / 3 + t * .08) % 1; ek(don([[-.13, 0], [0, -.09], [.14, 0], [0, .08], [-.13, 0]], t + i * 2, (i - 1) * .8 + .2 * Math.sin(t + i), -.2 + u * 2), "kizil", 2, true, .4, yum(0, .15, u) * (1 - u)); }
+    },
+    kumsaati(ek, t) {
+      const u = (t / 14) % 1, d2 = (1 - u) * .62, a = u * .55; ek([[-.75, -1.15], [.75, -1.15]], "kizil", 4, false, 0); ek([[-.75, 1.15], [.75, 1.15]], "kizil", 4, false, .04); for (const y of [-1, 1]) { ek([[y * .58, -1.1], [y * .56, -.6], [y * .3, -.2], [y * .05, 0], [y * .3, .2], [y * .56, .6], [y * .58, 1.1]], "ak", 2.8, true, .08); ek([[y * .7, -1.1], [y * .7, 1.1]], "kizil", 1.9, false, .15); }
+      const q = .12 + d2 * .75; ek([[-q * .75, -.12 - d2], [0, -.07 - d2], [q * .75, -.12 - d2]], "sari", 2.3, true, .2); for (let i = 0; i < 16; i++) { const k = nk(i, 1), b = -.1 - k * d2, g = (nk(i, 2) * 2 - 1) * (.03 + k * d2 * .6); ek([[g, b], [g + .03, b + .02]], "sari", 2.2, false, .25); }
+      for (let i = 0; i < 5; i++) { const b = (i / 5 + t * 1.1) % 1; ek([[0, b * (1.05 - a)], [0, b * (1.05 - a) + .07]], "sari", 2, false, .3); } ek([[-.5, 1.08], [-.25, 1.05 - a * .5], [0, 1.05 - a], [.25, 1.05 - a * .5], [.5, 1.08]], "sari", 2.5, true, .25); for (let i = 0; i < 9; i++) { const g = (nk(i, 5) * 2 - 1) * .3, b = 1.04 - nk(i, 6) * a * .6; ek([[g, b], [g + .03, b + .02]], "sari", 2.2, false, .3); } yildizlar(ek, 12, t, .9, .35);
+    },
+    kopru(ek, t) {
+      // Uzun asma köprü, iki ucu karanlıkta.
+      const yb = .45, a = X * .5; for (const y of [-1, 1]) { ek([[y * a - .09, 1.15], [y * a - .07, -1.05], [y * a + .07, -1.05], [y * a + .09, 1.15]], "kizil", 2.7, false, .05); for (const b of [-.7, -.2]) ek([[y * a - .08, b], [y * a + .08, b]], "kizil", 2, false, .12); ek([[y * a, -1.02], [y * (a + X * .28), -.15], [y * X * 1.02, .3]], "kizil", 2.3, true, .18); }
+      ek([[-X * 1.02, yb], [X * 1.02, yb]], "ak", 2.9, false, 0); ek([[-X * 1.02, yb + .12], [X * 1.02, yb + .12]], "ak", 1.8, false, .05); const h = q => -1.02 + 1.25 * (1 - (q / a) ** 2); ek(Array.from({ length: 15 }, (_, i) => { const q = (i / 7 - 1) * a; return [q, h(q)]; }), "kizil", 2.5, true, .15); for (let i = 1; i < 10; i++) { const q = (i / 5 - 1) * a; ek([[q, h(q)], [q, yb]], "ak", 1.4, false, .2 + i * .01, .7); }
+      const u = (t * .06) % 1, c = (u * 2 - 1) * X; ek([[c - .05, yb - .07], [c + .05, yb - .07]], "sari", 4, false, .3); ek([[c + .1, yb - .07], [c + .45, yb - .03]], "sari", 1.6, false, .3, .6); for (const [b, k] of [[1.15, 0], [1.38, 2]]) ek(Array.from({ length: 25 }, (_, i) => [(i / 12 - 1) * X, b + .05 * Math.sin(i * .9 + t + k)]), "mavi", 2, true, .25); hilal(ek, 0, -1.3, .28, -.5, .3); yildizlar(ek, 16, t, .9, .35);
+    },
+    pusula(ek, t) {
+      const o = .5 * Math.sin(t * .7) + .25 * Math.sin(t * 1.9) + .5, c = (n, r, w, e, d) => ek(don(n, o), r, w, e, d); ek(cember(0, 0, 1.15, 1.15, 0, 2 * PI, 34), "sari", 3, true, 0); ek(cember(0, 0, .97, .97, 1, 1 + 2 * PI, 32), "sari", 1.7, true, .08, .7); ek(cember(0, -1.33, .16), "sari", 2.5, true, .12);
+      for (let i = 0; i < 16; i++) { const a = i / 16 * 2 * PI, b = i % 4 ? .86 : .76; ek([[Math.cos(a) * .94, Math.sin(a) * .94], [Math.cos(a) * b, Math.sin(a) * b]], "ak", i % 4 ? 1.5 : 2.5, false, .12 + i * .01); }
+      c([[-.15, 0], [0, -.68], [.15, 0], [-.15, 0]], "kizil", 2.9, false, .25); c([[-.15, 0], [0, .68], [.15, 0]], "ak", 2.6, false, .3); c([[0, -.6], [0, -.05]], "kizil", 1.6, false, .32); ek(cember(0, 0, .06), "sari", 2.5, true, .33);
+    },
+    karahindiba(ek, t) {
+      const s = .05 * Math.sin(t * .8), a = -.35 + s, b = -.35; ek([[-.1, 1.5], [-.18, .7], [a, b + .1]], "mavi", 2.7, true, 0); ek(cember(a, b, .1), "sari", 2.5, true, .1);
+      for (let i = 0; i < 26; i++) { const o = i / 26 * 2 * PI + .1 * Math.sin(t + i), q = .5 + .32 * nk(i, 3); if (o > 5.2 || o < .25) continue; const p = [a + Math.cos(o) * q, b + Math.sin(o) * q]; ek([[a + Math.cos(o) * .13, b + Math.sin(o) * .13], p], "ak", 1.3, false, .12 + i * .008, .8); for (const k of [-.5, 0, .5]) ek([p, [p[0] + Math.cos(o + k) * .13, p[1] + Math.sin(o + k) * .13]], "ak", 1.6, false, .2 + i * .008); }
+      // Tohumlar rüzgârla sayfaya dağılır.
+      for (let i = 0; i < 9; i++) { const u = (nk(i, 1) + t * .06) % 1, p = a + .5 + u * (X + .6), q = b - .3 - u * (1.3 * nk(i, 2)) + .15 * Math.sin(t + i * 2), f = yum(0, .1, u) * yum(1, .8, u), o = .6 + .3 * Math.sin(t + i); ek([[p, q], [p - Math.sin(o) * .25, q + Math.cos(o) * .25]], "ak", 1.5, false, .35, f); for (const k of [-.7, -.25, .25, .7]) ek([[p, q], [p + Math.sin(o + k) * .15, q - Math.cos(o + k) * .15]], "sari", 1.6, false, .35, f); }
+      for (const [y, h] of [[-1, .6], [1, .45]]) ek([[-.1, 1.5], [y * .35 - .1, 1.15], [y * .75 - .1, 1.5 - h], [y * .5 - .1, 1.35], [-.1, 1.5]], "mavi", 2.1, true, .2);
+    },
+    ampul(ek, t) {
+      const k = .6 + .4 * Math.sin(t * 1.6); ek([[-.3, .6], [-.34, .3], [-.72, -.1], [-.78, -.6], [-.4, -1.05], [0, -1.15], [.4, -1.05], [.78, -.6], [.72, -.1], [.34, .3], [.3, .6]], "sari", 3, true, 0); for (let i = 0; i < 3; i++) ek([[-.3, .64 + i * .14], [.3, .7 + i * .14]], "ak", 2.5, false, .15 + i * .03); ek([[-.16, 1.06], [0, 1.18], [.16, 1.06]], "ak", 2.5, true, .25);
+      ek([[-.16, .58], [-.26, -.25], [-.13, -.45], [0, -.2], [.13, -.45], [.26, -.25], [.16, .58]], "kizil", 2.1, false, .2); for (let i = 0; i < 9; i++) { const o = PI - .35 + i * (PI + .7) / 8; ek([[Math.cos(o) * 1.05, -.45 + Math.sin(o) * 1], [Math.cos(o) * (1.25 + .17 * k), -.45 + Math.sin(o) * (1.2 + .17 * k)]], "sari", 2.3, false, .3 + i * .01, .35 + .65 * k); }
+    },
+    kahve(ek, t) {
+      ek([[-.75, -.2], [-.68, .6], [-.4, .95], [.35, .95], [.63, .6], [.7, -.2]], "ak", 2.9, true, 0); ek(cember(-.025, -.2, .725, .15), "ak", 2.5, true, .08); ek(cember(-.025, -.16, .58, .09), "kizil", 2, true, .15); ek([[.69, 0], [1.05, -.02], [1.1, .35], [.85, .55], [.62, .55]], "ak", 2.7, true, .15); ek([[-1.15, 1.02], [-.6, 1.18], [.55, 1.18], [1.1, 1.02]], "mavi", 2.7, true, .2); ek([[-1.15, 1.02], [1.1, 1.02]], "mavi", 2, false, .22);
+      for (let i = 0; i < 3; i++) ek(Array.from({ length: 10 }, (_, j) => { const u = j / 9; return [-.38 + i * .36 + .11 * Math.sin(u * 6 - t * 1.6 + i * 1.5), -.42 - u * (.85 + .2 * (i % 2))]; }), "sari", 2.1, true, .25 + i * .04, .85); ek([[-.35, .35], [-.2, .5], [0, .35], [.2, .5], [.35, .35]], "kizil", 2, true, .3);
+    },
+    pencere(ek, t) {
+      // Yağmurlu cam, pervazda saksı.
+      ek([[-1, 1], [-1, -1.15], [1, -1.15], [1, 1], [-1, 1]], "ak", 3, false, 0); ek([[0, -1.15], [0, 1]], "ak", 2.3, false, .1); ek([[-1, -.1], [1, -.1]], "ak", 2.3, false, .12); ek([[-1.22, 1.03], [1.22, 1.03], [1.22, 1.18], [-1.22, 1.18], [-1.22, 1.03]], "ak", 2.5, false, .15);
+      for (const y of [-1, 1]) { const s = .04 * Math.sin(t * .8 + y); ek([[y * .95, -1.28], [y * (.7 + s), -.6], [y * 1.02, -.02], [y * (1.1 + s), .8]], "kizil", 2.4, true, .2); ek([[y * 1.3, -1.28], [y * 1.25, -.4], [y * (1.32 + s), .8]], "kizil", 2, true, .22, .8); } ek([[-1.45, -1.28], [1.45, -1.28]], "sari", 3, false, .18);
+      for (let i = 0; i < 12; i++) { const u = (nk(i, 1) + t * (.08 + .1 * nk(i, 2))) % 1, a = -.85 + ((i * .618) % 1) * 1.7, b = -1.05 + u * 1.9; ek([[a, b - .13], [a, b]], "mavi", 2, false, .3, yum(0, .1, u) * yum(1, .9, u)); } hilal(ek, .5, -.65, .22, -.5, .28);
+      ek([[.3, .68], [.37, 1], [.67, 1], [.74, .68], [.3, .68]], "kizil", 2.4, false, .28); ek([[.52, .68], [.5, .35], [.56, .1]], "mavi", 2, true, .32); ek(cember(.57, .05, .11), "sari", 2.3, true, .36); ek([[.51, .48], [.35, .36], [.28, .44], [.51, .52]], "mavi", 1.8, true, .35);
+    },
   };
+  // Kadraj: aynı resmin başka başka duruşu. [x, y, boy, ayna, eğim]
+  const KADRAJ = [[[0, 0, 1, 1, 0]], [[-.74, -.42, .56, 1, -.06], [.74, .34, .56, -1, .06]], [[0, .02, 1.16, 1, .17]], [[-.98, .42, .44, 1, 0], [0, -.68, .44, -1, 0], [.98, .42, .44, 1, 0]], [[0, 0, .72, 1, 0]], [[0, 0, 1, -1, -.13]], [[-.38, -.12, .84, 1, 0], [1.05, .68, .4, -1, .1]]];
+  const BOYA = [["kizil", "sari", "mavi"], ["mavi", "kizil", "sari"], ["sari", "mavi", "kizil"]];
+  // Bir resmin o anki çizgileri, Rude'un merkezine göre.
+  function cizgiler(e, t) {
+    const l = [], al = (n, renk, w, kivrik, d, isik = 1, once = 0) => l.push({ n: kivrik ? egri(n) : n, renk, w, d, isik, once });
+    if (CIZIM[e.sekil]) {
+      const c = okunan[e.sekil] ||= cizimOku(CIZIM[e.sekil]);
+      c.forEach((q, i) => {
+        const [h, a, b, k, v, faz = 0] = q.har;
+        let isik = 1, f = m => m;
+        if (h === "s" || h === "h" || h === "d") { const s = Math.sin(t * v + faz), o = h === "d" ? t * k : k * (h === "h" ? Math.max(0, s) : s), c1 = Math.cos(o), s1 = Math.sin(o), px = a / 10, py = b / 10; f = m => [px + (m[0] - px) * c1 - (m[1] - py) * s1, py + (m[0] - px) * s1 + (m[1] - py) * c1]; }
+        else if (h === "b") { const o = a * Math.sin(t * b); f = m => [m[0], m[1] + o]; }
+        else if (h === "y") f = m => [m[0] + a * Math.sin(t * b + m[1] * 2.5), m[1]];
+        else if (h === "n") { const o = 1 + k * Math.sin(t * v); f = m => [a / 10 + (m[0] - a / 10) * o, b / 10 + (m[1] - b / 10) * o]; }
+        else if (h === "p") isik = .6 + .4 * Math.sin(t * a + i * 1.9);
+        else if (h === "u") { const u = (t * k + i * .37) % 1; isik = yum(0, .15, u) * yum(1, .7, u); f = m => [m[0] + a / 10 * u, m[1] + b / 10 * u]; }
+        al(q.n.map(f), q.renk, q.w, q.egri, i / c.length * .8, isik);
+      });
+    } else RESIM[e.sekil](al, t);
+    // Çok çizgili resimler tek parça kalır, gezegenin arkası ortada silinir.
+    const kdr = KADRAJ[e.sekil === "gezegen" ? (e.kadraj ? 5 : 0) : l.length > 46 && KADRAJ[e.kadraj].length > 1 ? 4 : e.kadraj], boya = BOYA[e.boya];
+    const cok = kdr.flatMap(([a, b, s, y, o], i) => l.map(q => ({ ...q, d: Math.min(.8, q.d * .7 + i * .2), w: q.w * (.45 + .55 * s), renk: e.boya && q.renk !== "ak" ? boya[BOYA[0].indexOf(q.renk)] : q.renk, n: q.n.map(m => [a + (m[0] * y * Math.cos(o) - m[1] * Math.sin(o)) * s, b + (m[0] * y * Math.sin(o) + m[1] * Math.cos(o)) * s]) })));
+    if (e.kadraj === 4 && e.sekil !== "gezegen") for (const [s, renk, w] of [[1.3, "mavi", 2.3], [1.38, "ak", 1.5]]) cok.push({ n: egri(cember(0, 0, s, s, .4, .4 + 2 * PI, 34)), renk, w, d: .5, isik: 1, once: 0 });
+    return cok;
+  }
+  // Kapalı şekillerin içi: arkası silinir, üstüne tebeşirin yanıyla sürülmüş bir renk ve tarama gelir.
+  const kapali = n => n.length > 3 && Math.hypot(n[0][0] - n.at(-1)[0], n[0][1] - n.at(-1)[1]) < .09;
+  function doldur(l, git, k, tara) {
+    for (const q of l) {
+      if (!kapali(q.n) || q.once) continue;
+      const f = k(q) * q.isik;
+      if (f <= .02) continue;
+      const n = q.n.map(git), a = n.map(m => m[0]), b = n.map(m => m[1]), x0 = Math.min(...a), x1 = Math.max(...a), y0 = Math.min(...b), y1 = Math.max(...b);
+      if (x1 - x0 < 7 || y1 - y0 < 7) continue;
+      const yolu = new Path2D(); n.forEach((m, i) => i ? yolu.lineTo(m[0], m[1]) : yolu.moveTo(m[0], m[1])); yolu.closePath();
+      x.globalCompositeOperation = "destination-out"; x.globalAlpha = .9 * f; x.fillStyle = "#000"; x.fill(yolu);
+      x.globalCompositeOperation = "source-over"; x.globalAlpha = .2 * f; x.fillStyle = TEBESIR[q.renk]; x.fill(yolu);
+      if (!tara || x1 - x0 < 16) continue;
+      // Tarama bir kalemde, ileri geri.
+      x.save(); x.clip(yolu); x.globalAlpha = .55 * f; x.strokeStyle = TEBESIR[q.renk]; x.lineWidth = 2.6 * olcu; x.beginPath();
+      const ara = 6.5 * olcu, h = y1 - y0; let no = 0;
+      for (let s = x0 - h * .7; s < x1 + ara; s += ara, no++) { const o = 2.4 * gurultu(no * .9, kaynama * 7 + 3); if (no % 2) { x.lineTo(s + h * .7 + o, y0 - 2); x.lineTo(s - o, y1 + 2); } else { x.lineTo(s + o, y1 + 2); x.lineTo(s + h * .7 - o, y0 - 2); } }
+      x.stroke(); x.restore();
+    }
+  }
+  const IRI = 1.17;
   // p: çizilme, s: silinme (0-1). on: öndekiler.
-  function resmet(ad, p, s, t, on) {
-    tohum = SEKILLER.indexOf(ad) * 1000;
-    RESIM[ad]((n, renk, w, kivrik, d, isik = 1, once = 0) => {
-      if (!!once !== on) { tohum++; return; }
-      const q = kis((p * 1.25 - d * .95) / .3);
-      kalem((kivrik ? egri(n) : n).map(m => [cx + m[0] * r, cy + m[1] * r]), TEBESIR[renk], w * olcu, q * (2 - q), isik * (1 - s));
-    }, t);
+  function resmet(e, p, s, t, on) {
+    tohum = SEKILLER.indexOf(e.sekil) * 1000;
+    const l = cizgiler(e, t), iri = e === RUDE ? 1 : IRI, git = m => [cx + m[0] * r * iri, cy + (m[1] * iri - (iri - 1) * .5) * r], kac = q => kis((p * 1.25 - q.d * .95) / .3);
+    if (!on && e.sekil !== "gezegen") doldur(l, git, q => yum(.5, 1, kac(q)) * (1 - s), true);
+    for (const q of l) {
+      if (!!q.once !== on) { tohum++; continue; }
+      const k = kac(q);
+      kalem(q.n.map(git), TEBESIR[q.renk], q.w * olcu * 1.12, k * (2 - k), q.isik * (1 - s));
+    }
+  }
+  // Rude'un çizgileri resmin çizgilerine akar, resim bitince yeniden Rude'a toplanır.
+  const esitle = n => {
+    const L = [0]; for (let i = 1; i < n.length; i++) L.push(L[i - 1] + Math.hypot(n[i][0] - n[i - 1][0], n[i][1] - n[i - 1][1]));
+    return Array.from({ length: 25 }, (_, k) => { const s = L.at(-1) * k / 24; let i = 1; while (i < L.length - 1 && L[i] < s) i++; const f = L[i] > L[i - 1] ? (s - L[i - 1]) / (L[i] - L[i - 1]) : 0, a = n[i - 1], b = n[i] || a; return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; });
+  };
+  function akit(a, b, k, t, s) {
+    const A1 = cizgiler(a, t), B1 = cizgiler(b, t), adet = Math.max(A1.length, B1.length);
+    for (let i = 0; i < adet; i++) {
+      tohum = 90000 + i;
+      const iri = 1 + (IRI - 1) * (b === RUDE ? 1 - k : k), p = A1[Math.floor(i * A1.length / adet)], q = B1[Math.floor(i * B1.length / adet)], f = yum(.25 * i / adet, .75 + .25 * i / adet, k), n1 = esitle(p.n), n2 = esitle(q.n), o = Math.sin(f * PI) * .5;
+      kalem(n1.map((m, j) => { const x1 = m[0] + (n2[j][0] - m[0]) * f, y1 = m[1] + (n2[j][1] - m[1]) * f; return [cx + (x1 * Math.cos(o) - y1 * Math.sin(o)) * r * iri, cy + ((x1 * Math.sin(o) + y1 * Math.cos(o)) * iri - (iri - 1) * .5) * r]; }), TEBESIR[f < .5 ? p.renk : q.renk], (p.w + (q.w - p.w) * f) * olcu, 1, (p.isik + (q.isik - p.isik) * f) * (1 - s));
+    }
+  }
+
+  // --- Şarkının dünyası: gökyüzü ve zemin bütün sayfayı kaplar. Her şarkıda başka bir ikilidir. ---
+  // c(noktalar, renk, kalınlık, kıvrımlı, gecikme, ışık): sayfanın piksel yerinde.
+  const yildizN = (a, b, s, o = 0) => Array.from({ length: 11 }, (_, i) => { const q = i % 2 ? s * .42 : s, k = o - PI / 2 + i * PI / 5; return [a + Math.cos(k) * q, b + Math.sin(k) * q]; });
+  const bulutN = (a, b, s) => [[-1, .3], [-1.15, -.05], [-.75, -.3], [-.55, -.7], [0, -.85], [.4, -.55], [.8, -.55], [1.1, -.1], [.95, .3], [-1, .3]].map(m => [a + m[0] * s, b + m[1] * s]);
+  const dag = (n, ofs) => Array.from({ length: n }, (_, i) => i + ofs);
+  const sar = (v, n) => ((v % n) + n) % n;
+  const GOK = {
+    yildiz(c, t, n) { for (let i = 0; i < n * 2; i++) { const a = nk(i, 41) * W, b = nk(i, 42) * H * .78, s = 4.5 + 8 * nk(i, 43) ** 2; c(yildizN(a, b, s * 1.3, nk(i, 4)), i % 3 ? "sari" : "ak", 1.6, false, nk(i, 44) * .7, .55 + .45 * Math.sin(t * (1 + nk(i, 5)) + i * 2)); } for (let k = 0; k < 2; k++) { const l = dag(5, k * 9).map((i, j) => [W * (k ? .62 : .04) + j * W * .08, H * (k ? .1 : .5) + (nk(i, 46) - .5) * H * .1]); c(l, "mavi", 1.2, false, .5, .6); } },
+    ay(c, t, n) { const s = Math.min(46, W * .1), a = W * .86, b = H * .1; c([...cember(a, b, s, s, .6, 2 * PI - .2, 20), ...cember(a + s * .42, b - s * .1, s * .72, s * .74, 2 * PI - .75, 1.1, 14)], "sari", 2.6, true, .1); for (let i = 0; i < 3; i++) c(cember(a, b, s * (1.4 + i * .3), s * (1.4 + i * .3), 1.7 + i * .2, 3.6 + i * .1, 9), "sari", 1.5, true, .3 + i * .1, .5 + .2 * Math.sin(t + i)); GOK.yildiz(c, t, n * .6 | 0); },
+    bulut(c, t, n) { for (let i = 0; i < n * .8; i++) { const s = 20 + 22 * nk(i, 51), a = sar(nk(i, 52) * W + t * (3 + 5 * nk(i, 53)), W + 120) - 60, b = H * (.05 + .72 * ((i * .618) % 1)); c(bulutN(a, b, s), i % 2 ? "ak" : "mavi", 2.1, true, i * .05); c([[a - s * .5, b - s * .05], [a - s * .2, b - s * .3], [a + s * .15, b - s * .2]], "ak", 1.3, true, .4); } },
+    yagmur(c, t, n) { for (let i = 0; i < 4; i++) { const s = W * .15 + 12, a = W * (.1 + i * .28) + 6 * Math.sin(t * .4 + i); c(bulutN(a, H * .035, Math.min(s, 90)), "ak", 2.2, true, i * .06); } for (let i = 0; i < n * 4; i++) { const u = sar(nk(i, 55) + t * (.22 + .12 * nk(i, 56)), 1), a = nk(i, 57) * W - u * 30, b = H * (.07 + .8 * u); c([[a, b], [a - 5, b + 15]], "mavi", 1.8, false, .2 + .4 * nk(i, 3), yum(0, .1, u) * yum(1, .85, u)); } },
+    kar(c, t, n) { for (let i = 0; i < n * 2.4; i++) { const u = sar(nk(i, 61) + t * (.025 + .03 * nk(i, 62)), 1), s = 4 + 7 * nk(i, 63), a = nk(i, 64) * W + 14 * Math.sin(t * .7 + i * 2), b = u * H * .9; for (let k = 0; k < 3; k++) { const o = k * PI / 3 + t * .3 * (i % 2 ? 1 : -1); c([[a - Math.cos(o) * s, b - Math.sin(o) * s], [a + Math.cos(o) * s, b + Math.sin(o) * s]], i % 3 ? "ak" : "mavi", 1.5, false, .5 * nk(i, 6), yum(0, .06, u) * yum(1, .9, u)); } } },
+    gunes(c, t, n) { const s = Math.min(54, W * .12), a = W * .1, b = H * .07; c(cember(a, b, s, s, 0, 2 * PI, 24), "sari", 2.8, true, .05); for (let i = 0; i < 14; i++) { const o = i * PI / 7 + t * .12, q = s * (1.25 + (i % 2) * .1), v = s * (1.7 + (i % 2) * .35); c([[a + Math.cos(o) * q, b + Math.sin(o) * q], [a + Math.cos(o) * v, b + Math.sin(o) * v]], i % 2 ? "kizil" : "sari", 2.3, false, .15 + i * .02); } GOK.bulut(c, t, n * .6 | 0); },
+    baloncuk(c, t, n) { for (let i = 0; i < n * 2; i++) { const u = sar(nk(i, 71) - t * (.03 + .05 * nk(i, 72)), 1), s = 4 + 13 * nk(i, 73) ** 2, a = nk(i, 74) * W + 9 * Math.sin(t + i * 2), b = u * H * .92, f = yum(0, .08, u) * yum(1, .9, u); c(cember(a, b, s, s, 0, 2 * PI, 12), i % 2 ? "mavi" : "ak", 1.8, true, .5 * nk(i, 7), f); c(cember(a, b, s * .6, s * .6, 3.4, 4.5, 4), "ak", 1.3, true, .5, f); } },
+    nota(c, t, n) { for (let k = 0; k < 5; k++) c(dag(17, 0).map(i => [W * i / 16, H * .045 + k * 9 + 12 * Math.sin(i * .5 + t * .6)]), "ak", 1.3, true, .05 * k, .6); for (let i = 0; i < n * 1.5; i++) { const yer = i < n * .5, u = sar(nk(i, 81) + t * .035, 1), a = yer ? W * (i + .5) / (n * .5) : nk(i, 82) * W + 12 * Math.sin(t + i), b = yer ? H * .045 + 20 + 14 * Math.sin(a / W * 8 + t * .6) : H * (.9 - .8 * u), s = 6 + 3 * nk(i, 83), f = yer ? 1 : yum(0, .12, u) * yum(1, .85, u), renk = ["sari", "kizil", "mavi"][i % 3]; c(cember(a, b, s, s * .75, 0, 2 * PI, 9), renk, 2.4, true, .3, f); c([[a + s, b], [a + s, b - s * 4], [a + s * 2.6, b - s * 2.8]], renk, 2, false, .4, f); } },
+    yaprak(c, t, n) { for (let i = 0; i < n * 1.8; i++) { const u = sar(nk(i, 91) + t * (.03 + .03 * nk(i, 92)), 1), o = t * (.5 + nk(i, 93)) + i * 2, s = 8 + 9 * nk(i, 94), a = nk(i, 95) * W + 30 * Math.sin(t * .6 + i), b = u * H * .9, f = yum(0, .08, u) * yum(1, .9, u), q = (v, w) => [a + v * s * Math.cos(o) - w * s * Math.sin(o), b + v * s * Math.sin(o) + w * s * Math.cos(o)], renk = ["kizil", "sari", "kizil", "mavi"][i % 4]; c([q(-1, 0), q(-.2, -.55), q(1, 0), q(-.2, .55), q(-1, 0)], renk, 2, true, .4 * nk(i, 9), f); c([q(-1.5, 0), q(.7, 0)], renk, 1.3, false, .5, f); } },
+    kus(c, t, n) { GOK.bulut(c, t, n * .5 | 0); for (let i = 0; i < n * 1.3; i++) { const s = 7 + 9 * nk(i, 101), a = sar(nk(i, 102) * W + t * (9 + 7 * nk(i, 103)), W + 60) - 30, b = H * (.06 + .7 * nk(i, 104)) + 8 * Math.sin(t + i), k = s * (.35 + .5 * Math.sin(t * 4 + i * 2)); c([[a - s * 1.5, b - k], [a - s * .6, b - k * 1.1], [a, b], [a + s * .6, b - k * 1.1], [a + s * 1.5, b - k]], i % 3 ? "ak" : "sari", 2.1, true, .2 + .4 * nk(i, 2)); } },
+    konfeti(c, t, n) { const q = Math.ceil(W / 46); c(dag(q + 1, 0).map(i => [i * W / q, H * .025 + 12 * Math.sin(i / q * PI)]), "ak", 1.7, true, 0); for (let i = 0; i < q; i++) { const a = (i + .5) * W / q, b = H * .025 + 12 * Math.sin((i + .5) / q * PI), y = 4 * Math.sin(t * 1.5 + i); c([[a - 13, b], [a + y, b + 27], [a + 13, b], [a - 13, b]], ["kizil", "sari", "mavi"][i % 3], 2.3, false, .1 + i * .03); } for (let i = 0; i < n * 3; i++) { const u = sar(nk(i, 111) + t * (.05 + .05 * nk(i, 112)), 1), a = nk(i, 113) * W + 10 * Math.sin(t * 1.4 + i), b = H * (.08 + .8 * u), o = t * 2 + i; c([[a - Math.cos(o) * 5, b - Math.sin(o) * 5], [a + Math.cos(o) * 5, b + Math.sin(o) * 5]], ["kizil", "sari", "mavi"][i % 3], 2.5, false, .5 * nk(i, 3), yum(0, .05, u) * yum(1, .9, u)); } },
+    lamba(c, t, n) { const q = Math.ceil(W / 190); for (let k = 0; k < 2; k++) for (let j = 0; j < q; j++) { const a = W * (j + k * .5 - .25) / q, en = W / q, f = v => [a + en * v, H * (.01 + .03 * k) + (26 + 14 * k) * Math.sin(v * PI)]; c(dag(9, 0).map(i => f(i / 8)), "ak", 1.5, true, .1 * k); for (let i = 1; i < 6; i++) { const [m, b] = f(i / 6); c(cember(m, b + 9, 5, 7, 0, 2 * PI, 9), ["sari", "kizil", "mavi"][(i + j + k) % 3], 2.1, true, .2 + i * .04, .5 + .5 * Math.sin(t * 1.8 + i * 2 + j + k * 3)); } } GOK.yildiz(c, t, n * .4 | 0); },
+    girdap(c, t, n) { for (let i = 0; i < n * .8; i++) { const a = W * ((i * .618 + .1) % 1), b = H * (.05 + .74 * ((i * .381) % 1)), s = 15 + 22 * nk(i, 121), y = i % 2 ? 1 : -1; c(dag(22, 0).map(k => { const o = y * (k * .55 + t * .5), q = s * (1 - k / 24); return [a + Math.cos(o) * q * 1.25, b + Math.sin(o) * q * .8]; }), ["mavi", "ak", "sari"][i % 3], 1.9, true, .05 * i); } },
+    kuyruklu(c, t, n) { for (let i = 0; i < n * .5; i++) { const u = sar(nk(i, 131) + t * .07, 1), a = W * (1.15 - 1.3 * u), b = H * (.03 + .55 * nk(i, 132) + .2 * u), f = yum(0, .15, u) * yum(1, .8, u); c(yildizN(a, b, 9, t), "sari", 2.1, false, .1, f); for (let k = -1; k < 2; k++) c([[a + 13, b - 3 + k * 5], [a + 55 - Math.abs(k) * 15, b - 15 + k * 7]], k ? "mavi" : "ak", 1.7, false, .3, f); } GOK.yildiz(c, t, n * .7 | 0); },
+  };
+  const ZEMIN = {
+    tepe(c, t, G) { c(dag(11, 0).map(i => [W * i / 10, G + 22 - 24 * Math.sin(i * .9 + 1)]), "mavi", 2.5, true, 0); c(dag(11, 0).map(i => [W * i / 10, G + 62 - 20 * Math.sin(i * .7 + 3)]), "ak", 2.5, true, .1); for (let i = 0; i < W / 32; i++) { const a = nk(i, 1) * W, b = G + 45 + nk(i, 2) * (H - G - 50), y = 2 * Math.sin(t * 1.5 + i); c([[a - 4, b], [a - 3 + y, b - 9]], "sari", 1.5, false, .3 + .3 * nk(i, 3)); c([[a, b], [a + 2 + y, b - 11]], "sari", 1.5, false, .3 + .3 * nk(i, 3)); } },
+    deniz(c, t, G) { for (let k = 0; k < 6; k++) c(dag(Math.ceil(W / 20) + 1, 0).map(i => [i * 20, G + 6 + k * (H - G) / 6 + (7 - k * .4) * Math.sin(i * .75 + t * (1.2 - k * .1) + k * 2)]), k % 3 === 1 ? "ak" : "mavi", 2.4 - k * .1, true, .07 * k); },
+    sehir(c, t, G) { const q = Math.ceil(W / 46), n = []; for (let i = 0; i < q; i++) { const h = 20 + 75 * nk(i, 11), a = i * W / q, e = W / q * .9; n.push([a, H - 8 - h], [a + e, H - 8 - h], [a + e, H - 8]); for (let j = 0; j < h / 20 - 1; j++) for (const m of [.25, .62]) if (nk(i * 9 + j, m * 10) > .35) c([[a + e * m, H + 4 - h + j * 19], [a + e * m + 6, H + 4 - h + j * 19], [a + e * m + 6, H + 12 - h + j * 19], [a + e * m, H + 12 - h + j * 19], [a + e * m, H + 4 - h + j * 19]], "sari", 1.5, false, .35, nk(i + j * 7, Math.floor(t * .4 + nk(i, j) * 9)) > .25 ? 1 : .25); } c(n, "mavi", 2.5, false, 0); },
+    orman(c, t, G) { for (let i = 0; i < W / 34; i++) { const a = i * 34 + 12 * nk(i, 21), s = 24 + 30 * nk(i, 22), y = 2 * Math.sin(t + i), b = H - 10 - 16 * nk(i, 23); for (let k = 0; k < 3; k++) { const v = b - s * .25 - k * s * .5, e = s * (.55 - k * .13); c([[a - e, v], [a + y * k * .5, v - s * .75], [a + e, v], [a - e, v]], i % 3 ? "mavi" : "ak", 2.1, false, .02 * i); } c([[a, b], [a, b - s * .25]], "kizil", 2.4, false, .3); } c([[0, H - 6], [W * .5, H - 12], [W, H - 6]], "ak", 2, true, 0); },
+    cayir(c, t, G) { for (let i = 0; i < W / 11; i++) { const a = i * 11 + 5 * nk(i, 3), h = 12 + 20 * nk(i, 31); c([[a, H], [a + 3 * Math.sin(t * 1.3 + i * .5), H - h * .6], [a + 6 * Math.sin(t * 1.3 + i * .5), H - h]], "mavi", 1.9, true, .3 * nk(i, 32)); } for (let i = 0; i < W / 48; i++) { const a = (i + .5) * 48 + 14 * (nk(i, 33) - .5), h = 48 + 42 * nk(i, 34), y = 5 * Math.sin(t * 1.1 + i), b = H - h, renk = ["kizil", "sari", "ak"][i % 3]; c([[a, H], [a + y * .4, H - h * .5], [a + y, b]], "mavi", 2.1, true, .2); for (let k = 0; k < 5; k++) { const o = k * 2 * PI / 5 + .3 * Math.sin(t * .6 + i); c(cember(a + y + Math.cos(o) * 8, b + Math.sin(o) * 8, 5.5, 5.5, 0, 2 * PI, 8), renk, 2, true, .4 + k * .04); } c(cember(a + y, b, 3, 3, 0, 2 * PI, 6), "sari", 2.2, true, .6); } },
+    yol(c, t, G) { c(dag(9, 0).map(i => [W * i / 8, G + 5 - 9 * Math.sin(i * 1.1)]), "mavi", 2.2, true, 0); const e = Math.min(W * .42, 360); for (const y of [-1, 1]) { c([[cx + y * 9, G], [cx + y * e, H]], "ak", 2.8, false, .1); for (let i = 0; i < 3; i++) { const v = sar(i / 3 + t * .25, 1) ** 2, a = cx + y * (26 + (e + 50) * v), b = G + (H - G) * v; c([[a, b], [a, b - 10 - 48 * v]], "sari", 1.4 + 1.5 * v, false, .3, yum(0, .1, v)); } } for (let i = 0; i < 5; i++) { const v = sar(i / 5 + t * .25, 1) ** 2; c([[cx, G + (H - G) * v], [cx, G + (H - G) * v + 5 + 26 * v]], "sari", 1.5 + 4 * v, false, .2, yum(0, .05, v)); } },
+    oda(c, t, G) { c([[0, G + 8], [W, G + 8]], "ak", 2.5, false, 0); c([[0, G], [W, G]], "ak", 1.5, false, .1); for (let i = -7; i < 8; i++) c([[cx + i * W * .09, G + 8], [cx + i * W * .19, H]], "kizil", 1.6, false, .1 + Math.abs(i) * .03, .8); for (const k of [.3, .62]) c([[0, G + (H - G) * k], [W, G + (H - G) * k]], "kizil", 1.3, false, .3, .6); c(cember(cx, H - 26, Math.min(W * .36, 300), 20, 0, 2 * PI, 26), "sari", 2.3, true, .3); c(cember(cx, H - 26, Math.min(W * .3, 250), 14, 0, 2 * PI, 26), "mavi", 1.6, true, .4); },
+    col(c, t, G) { c(dag(7, 0).map(i => [W * i / 6, G + 28 - 26 * Math.sin(i * 1.3)]), "sari", 2.6, true, 0); c(dag(7, 0).map(i => [W * i / 6, G + 74 - 20 * Math.sin(i * 1.6 + 2)]), "kizil", 2.4, true, .1); for (const [a, s] of [[.09, 1], [.9, .8]]) { const q = (v, w) => [a * W + v * 24 * s, G + 52 + w * 24 * s]; c([q(-.3, 1), q(-.3, -1), q(0, -1.35), q(.3, -1), q(.3, 1)], "mavi", 2.4, true, .3); c([q(-.3, 0), q(-.9, -.1), q(-.9, -.7)], "mavi", 2.2, true, .4); c([q(.3, .2), q(.9, .1), q(.9, -.5)], "mavi", 2.2, true, .4); } for (let i = 0; i < 9; i++) { const u = sar(nk(i, 3) + t * .05, 1); c([[u * W, G + 40 + 60 * nk(i, 4)], [u * W + 22, G + 38 + 60 * nk(i, 4)]], "ak", 1.3, false, .4, yum(0, .1, u) * yum(1, .9, u)); } },
+    sahne(c, t, G) { c([[0, G + 24], [W, G + 24]], "sari", 3, false, 0); for (let i = 0; i < W / 22; i++) c([[i * 22, G + 24], [i * 22 + 4, H]], "kizil", 1.5, false, .01 * i, .7); const e = Math.min(40, W * .08); for (const y of [0, 1]) for (let k = 0; k < 3; k++) { const a = y ? W - 3 - k * e * .45 : 3 + k * e * .45; c(dag(7, 0).map(i => [a + 4 * Math.sin(i * 1.1 + t * .7 + k), i * (G + 24) / 6]), "kizil", 2.4, true, .05 * k); } for (let i = 0; i < W / 55; i++) { const a = (i + .5) * 55; c(cember(a, G + 20, 8, 8, PI, 2 * PI, 7), "sari", 2.2, true, .3); for (const o of [-2, -1.57, -1.14]) c([[a + Math.cos(o) * 13, G + 20 + Math.sin(o) * 13], [a + Math.cos(o) * 24, G + 20 + Math.sin(o) * 24]], "sari", 1.5, false, .4, .5 + .4 * Math.sin(t * 2 + i)); } },
+    uzay(c, t, G) { c(dag(17, 0).map(i => [W * i / 16, H - (H - G) * .95 * Math.sin(PI * (.12 + .76 * i / 16))]), "ak", 2.9, true, 0); for (let i = 0; i < W / 46; i++) { const a = nk(i, 41) * W, u = a / W, b = H - (H - G) * .95 * Math.sin(PI * (.12 + .76 * u)) * (.25 + .5 * nk(i, 42)), s = 6 + 15 * nk(i, 43); c(cember(a, b, s, s * .42, 0, 2 * PI, 12), i % 2 ? "mavi" : "ak", 1.9, true, .2 + .03 * i); c(cember(a, b + s * .12, s * .7, s * .25, .2, PI - .2, 7), "ak", 1.3, true, .4); } },
+    dag(c, t, G) { const q = Math.ceil(W / 95); for (let i = 0; i <= q; i++) { const a = i * 95 - 20, h = 62 + 48 * nk(i, 51), b = H - 12; c([[a - h * .95, b], [a - h * .3, b - h * .7], [a, b - h], [a + h * .35, b - h * .62], [a + h * .95, b]], i % 2 ? "mavi" : "ak", 2.5, false, .04 * i); c([[a - h * .3, b - h * .7], [a - h * .12, b - h * .58], [a, b - h * .72], [a + h * .14, b - h * .56], [a + h * .33, b - h * .64]], "ak", 1.8, false, .35); } c([[0, H - 10], [W / 2, H - 15], [W, H - 10]], "sari", 2, true, .1); },
+    sualti(c, t, G) { for (let i = 0; i < W / 26; i++) { const a = i * 26 + 10 * nk(i, 61), h = 40 + 80 * nk(i, 62); c(dag(7, 0).map(k => [a + (3 + k * 1.4) * Math.sin(k * .9 + t * 1.2 + i), H - k * h / 6]), i % 4 ? "mavi" : "kizil", 2.3, true, .3 * nk(i, 63)); } for (let i = 0; i < W / 70; i++) { const a = (i + .3) * 70, s = 10 + 9 * nk(i, 64); c([...cember(a, H - 5, s, s * .8, PI, 2 * PI, 9)], "ak", 2.1, true, .3); c(cember(a + 24, H - 7, 5, 4, 0, 2 * PI, 7), "sari", 2, true, .4); } },
+    cit(c, t, G) { for (let i = 0; i < W / 30 + 1; i++) { const a = i * 30, b = G + 30 + 3 * nk(i, 71); c([[a, H], [a, b], [a + 7, b - 11], [a + 14, b], [a + 14, H]], "ak", 2.2, false, .015 * i); } for (const k of [52, 86]) c([[0, G + k], [W, G + k + 2]], "ak", 2, false, .1); for (let i = 0; i < W / 40; i++) { const a = i * 40 + 20, y = 4 * Math.sin(t * 1.2 + i), b = G + 4 - 18 * nk(i, 72); c([[a, G + 30], [a + y, b]], "sari", 1.9, false, .3); for (let k = 0; k < 4; k++) for (const s of [-1, 1]) c([[a + y * (1 - k * .15), b + k * 7], [a + y + s * 7, b - 6 + k * 7]], "sari", 1.8, false, .4); } },
+    kiyi(c, t, G) { c(dag(9, 0).map(i => [W * i / 8, G + 50 - 7 * Math.sin(i)]), "sari", 2.6, true, 0); for (let k = 0; k < 2; k++) c(dag(Math.ceil(W / 22) + 1, 0).map(i => [i * 22, G + 12 + k * 17 + 5 * Math.sin(i * .8 + t * 1.3 + k * 2)]), "mavi", 2.2, true, .1); for (let i = 0; i < W / 30; i++) { const a = nk(i, 81) * W, b = G + 62 + nk(i, 82) * (H - G - 66); c([[a, b], [a + 5, b + 1]], "sari", 1.7, false, .4); } c(yildizN(W * .2, H - 30, 14, .3), "kizil", 2.3, false, .4); for (const o of [0, 1]) c(dag(10, 0).map(k => { const u = k * .7, q = 11 * (1 - k / 11); return [W * .78 + Math.cos(u) * q, H - 32 + Math.sin(u) * q]; }), "ak", 2.1, true, .45); },
+    ray(c, t, G) { const e = Math.min(W * .34, 300); c([[0, G], [W, G]], "mavi", 2, false, 0); for (const y of [-1, 1]) c([[cx + y * 6, G], [cx + y * e, H]], "ak", 2.8, false, .1); for (let i = 0; i < 9; i++) { const v = sar(i / 9 + t * .09, 1) ** 2, b = G + (H - G) * v, a = (6 + e * v) * 1.25; c([[cx - a, b], [cx + a, b]], "kizil", 1.6 + 3 * v, false, .2, yum(0, .04, v)); } for (let i = 0; i < W / 60; i++) { const a = i * 60 + 15; c([[a, G], [a, G - 32]], "ak", 1.9, false, .2); c([[a - 9, G - 27], [a + 9, G - 27]], "ak", 1.7, false, .3); } c(dag(Math.ceil(W / 30) + 1, 0).map(i => [i * 30 + 15, G - 27 + (i % 2 ? 5 : 0)]), "ak", 1.2, true, .35, .7); },
+    cati(c, t, G) { const q = Math.ceil(W / 88); for (let i = 0; i < q; i++) { const a = i * W / q, e = W / q, b = G + 26 + 28 * nk(i, 91); c([[a, b + 20], [a + e / 2, b - 16], [a + e, b + 20]], "kizil", 2.7, false, .03 * i); c([[a + 5, b + 20], [a + 5, H]], "ak", 2, false, .1); c([[a + e - 5, b + 20], [a + e - 5, H]], "ak", 2, false, .1); const m = a + e * .5; c([[m - 9, b + 24], [m + 9, b + 24], [m + 9, b + 44], [m - 9, b + 44], [m - 9, b + 24]], "sari", 2, false, .3, .6 + .4 * Math.sin(t * .6 + i * 2)); if (i % 2) { c([[a + e * .72, b], [a + e * .72, b - 20], [a + e * .84, b - 20], [a + e * .84, b + 9]], "ak", 2, false, .2); for (let k = 0; k < 3; k++) { const u = sar(k / 3 + t * .12, 1); c(cember(a + e * .78 + 7 * Math.sin(t + k), b - 26 - 44 * u, 4 + 7 * u, 3 + 6 * u, 0, 2 * PI, 9), "mavi", 1.7, true, .4, yum(0, .15, u) * (1 - u)); } } } },
+  };
+  // Dünya ile şarkının öteki resimleri ayrı bir tuvalde, saniyede beş kez yenilenir. Telefonu yormaz.
+  function dunyaCiz(o) {
+    if (arka.width !== tuval.width || arka.height !== tuval.height) { arka.width = tuval.width; arka.height = tuval.height; arkaTaze = -1; }
+    const no = Math.floor(zaman * 5);
+    if (no === arkaTaze) return;
+    arkaTaze = no;
+    x = arkaX;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = "source-over"; x.clearRect(0, 0, arka.width, arka.height);
+    x.setTransform(o, 0, 0, o, 0, 0); x.lineCap = x.lineJoin = "round";
+    tohum = 50000;
+    const p = dunyaZ, c = (n, renk, w, kivrik, d = 0, isik = 1) => { const k = kis((p * 1.3 - d) / .3); kalem(kivrik ? egri(n) : n, TEBESIR[renk], w, k * (2 - k), isik, .8); };
+    const [gok, zemin] = ortam, adet = Math.round(Math.min(26, 7 + W * H / 90000));
+    GOK[gok](c, zaman, adet);
+    ZEMIN[zemin](c, zaman, H - Math.max(96, H * .16));
+    // Ana resmin arkası açılır ki gökyüzü üstüne binmesin.
+    x.globalCompositeOperation = "destination-out"; x.globalAlpha = 1;
+    { const q = x.createRadialGradient(cx, cy, r * .7, cx, cy, r * 1.75); q.addColorStop(0, "rgba(0,0,0,.85)"); q.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = q; x.fillRect(cx - r * 2, cy - r * 2, r * 4, r * 4); }
+    x.globalCompositeOperation = "source-over";
+    // Ana resimde olmayan çizimler küçük küçük çevrede durur.
+    const genis = W > 820, yerler = genis ? [[.17, .3, .52], [.83, .34, .52], [.14, .68, .42], [.86, .7, .42]] : [[.16, .795, .33], [.84, .795, .33], [.5, .815, .33]];
+    const obur = cizim.map(k => k[0]).filter(k => k !== yeni.sekil);
+    obur.slice(0, yerler.length).forEach((ad, i) => {
+      const [a, b, s] = yerler[(i + (yeni.kadraj || 0)) % yerler.length], l = cizgiler({ sekil: ad, kadraj: 0, boya: (i + 1) % 3 }, zaman), e = .1 * Math.sin(zaman * .8 + i * 2), q = r * s, git = m => [a * W + (m[0] * Math.cos(e) - m[1] * Math.sin(e)) * q, b * H + (m[0] * Math.sin(e) + m[1] * Math.cos(e)) * q + 4 * Math.sin(zaman * .9 + i)], f = kis(g * 1.6 - i * .15) * (akis < 1 ? akis : 1);
+      doldur(l, git, n => yum(.5, 1, kis((f * 1.25 - n.d * .95) / .3)), false);
+      for (const n of l) { const k = kis((f * 1.25 - n.d * .95) / .3); kalem(n.n.map(git), TEBESIR[n.renk], Math.max(1.3, n.w * .62), k, n.isik, .7); }
+    });
+    x = asil;
   }
 
   // --- Sözler: harf harf yazılır. ---
@@ -426,10 +961,10 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       for (const i of l) {
         for (const h of y.kel[i]) {
           const q = nk(y.no * 31 + no, 5), q2 = nk(y.no * 17 + no, 8), o = (q - .5) * .2, s = b * (.9 + .2 * q2), ox = px + h.en * b / 2, oy = ilk + j * sy + b * (.5 + (q2 - .5) * .17), renk = TEBESIR[["sari", "mavi", "kizil"][(y.no + i) % 3]];
-          const p = kis((gecen - no / adet * y.sure * .7) / .32), yaz = (n, f) => kalem(n.map(m => { const a = (m[0] - h.en / 2) * s, c = (m[1] - .5) * s; return [ox + a * Math.cos(o) - c * Math.sin(o), oy + a * Math.sin(o) + c * Math.cos(o)]; }), renk, Math.max(2.1, b * .085), f, alfa, .75);
+          const p = kis((gecen - no / adet * y.sure * .7) / .32), yaz = (n, f) => kalem(n.map(m => { const a = (m[0] - h.en / 2) * s, c = (m[1] - .5) * s; return [ox + a * Math.cos(o) - c * Math.sin(o), oy + a * Math.sin(o) + c * Math.cos(o)]; }), renk, Math.max(2.6, b * .112), f, alfa, .75), golge = (n, f) => kalem(n.map(m => { const a = (m[0] - h.en / 2) * s, c = (m[1] - .5) * s; return [ox + b * .075 + a * Math.cos(o) - c * Math.sin(o), oy + b * .08 + a * Math.sin(o) + c * Math.cos(o)]; }), "#55606e", Math.max(2, b * .1), f, alfa * .9, .75);
           tohum = 20000 + y.no * 97 + no * 9;
           const H1 = HARF[h.h];
-          if (H1) { H1.yol.forEach((m, k) => yaz(m.egri ? egri(m.n) : m.n, kis(p * (H1.yol.length + h.is.length) - k))); h.is.forEach((m, k) => yaz(egri(m.map(n => [n[0] + h.en / 2, n[1]])), kis(p * (H1.yol.length + h.is.length) - H1.yol.length - k))); }
+          if (H1) { H1.yol.forEach((m, k) => golge(m.egri ? egri(m.n) : m.n, kis(p * (H1.yol.length + h.is.length) - k))); H1.yol.forEach((m, k) => yaz(m.egri ? egri(m.n) : m.n, kis(p * (H1.yol.length + h.is.length) - k))); h.is.forEach((m, k) => yaz(egri(m.map(n => [n[0] + h.en / 2, n[1]])), kis(p * (H1.yol.length + h.is.length) - H1.yol.length - k))); }
           else if (p > 0) { x.save(); x.translate(ox, oy); x.rotate(o * .6); x.globalAlpha = alfa * p; x.fillStyle = renk; x.font = `500 ${s * .98}px "Klee One","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif`; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(h.h, 0, 0); x.restore(); }
           px += (h.en + ARA) * b; no++;
         }
@@ -440,17 +975,22 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
 
   function adim(dt) {
     zaman += dt;
-    const o = yerOku(), t = o == null ? null : o + .35;
+    // Şarkı çalmıyorsa, duruyorsa, başındaysa ya da sonundaysa Rude.
+    const o = sirada === undefined ? yerOku() : null, t = o && !o.dur ? o.t + .35 : null;
+    const hedef = t == null || t < plan.bas || t > Math.max(plan.soz + 5, o.son - 13) ? RUDE : plan.plan.findLast(p => p.t <= t) || RUDE;
     cikis = kis(cikis + dt / .9);
+    akis = kis(akis + dt / 1.5);
     g = kis(g + dt / 3.2);
-    if (t != null) {
-      const hedef = plan.findLast(p => p.t <= t)?.sekil || "gece";
-      if (hedef !== yeni) { eski = yeni; eskiG = g; cikis = 0; yeni = hedef; g = 0; }
-      const no = satirlar.findLastIndex(s => s.t <= t);
-      if (no !== satir) { if (yazi && yazi.son == null) yazi.son = 0; giden = yazi; satir = no; yazi = no >= 0 ? satirKur(no) : null; }
-      if (yazi && t - yazi.bas > 9) yazi.son ??= 0;
-      if (yazi) yazi.gecen = t - yazi.bas;
+    // Dünya ilk resimle birlikte çizilir, Rude gelince silinir.
+    dunya = kis(dunya + (yeni === RUDE ? -dt / 1.1 : dt / .6));
+    dunyaZ = dunya ? kis(dunyaZ + dt / 4.5) : 0;
+    if (hedef !== yeni && akis >= 1 && (cikis >= 1 || hedef === RUDE)) {
+      eski = yeni; eskiG = g; yeni = hedef;
+      if (eski === RUDE || yeni === RUDE) { akis = 0; g = 1; } else { cikis = 0; g = 0; }
     }
+    const no = t == null || hedef === RUDE ? -1 : satirlar.findLastIndex(s => s.t <= t);
+    if (no !== satir) { if (yazi && yazi.son == null) yazi.son = 0; giden = yazi; satir = no; yazi = no >= 0 ? satirKur(no) : null; }
+    if (yazi) { if (t - yazi.bas > 9) yazi.son ??= 0; yazi.gecen = t - yazi.bas; }
     for (const y of [yazi, giden]) if (y?.son != null) y.son += dt / .45;
     if (giden?.son > 1) giden = null;
   }
@@ -467,17 +1007,18 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     X = Math.max(cx, W - cx) / r; U = cy / r; A = (H - cy) / r;
     olcu = Math.min(1.35, .75 + r / 420); kalin = 1 + .22 * h.M;
     kaynama = sakin ? 0 : Math.floor(zaman * 4.5) % 4;
-    const cikan = acik && sirada === undefined ? 0 : 1 - yol, p = cikan ? 1 : Math.min(g, 1);
+    const cikan = acik ? 0 : 1 - yol, p = cikan ? 1 : Math.min(g, 1);
     x.setTransform(o, 0, 0, o, 0, 0);
     x.lineCap = x.lineJoin = "round";
-    if (cikis < 1) resmet(eski, eskiG, cikis, zaman, false);
-    resmet(yeni, p * (1 - cikan), cikan, zaman, false);
+    if (dunya && ortam) { dunyaCiz(o); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = .85 * dunya * (1 - cikan); x.drawImage(arka, 0, 0); x.setTransform(o, 0, 0, o, 0, 0); }
+    if (akis < 1) akit(eski, yeni, akis, zaman, cikan);
+    else { if (cikis < 1) resmet(eski, eskiG, cikis, zaman, false); resmet(yeni, p * (1 - cikan), cikan, zaman, false); }
     // Gezegenin arkasında kalan halka görünmez, yazının arkası boşalır.
     // Söz, ortadaki resimle sayfanın dibindeki çizgiler arasındaki boşlukta durur.
-    const ust = yz.top + 4, alt = Math.max(ust + 70, cy + A * r * .74);
+    const ust = yz.top + 4, alt = Math.max(ust + 70, H * (W > 820 ? .8 : .735));
     x.globalAlpha = 1;
     x.globalCompositeOperation = "destination-out";
-    if (yeni === "gezegen") { x.beginPath(); x.arc(cx, cy, r * .98, 0, 2 * PI); x.fillStyle = "#000"; x.fill(); }
+    if (yeni.sekil === "gezegen" && akis >= 1) { x.beginPath(); x.arc(cx, cy, r * .98, 0, 2 * PI); x.fillStyle = "#000"; x.fill(); }
     if (yazi?.yer && yazi.son == null || giden?.yer) {
       const s = (yazi?.yer && yazi.son == null ? yazi : giden).yer, a = Math.max(...s.enler) * s.boy / 2 + 70, c = s.sira.length * s.boy * .71 + 40;
       x.save(); x.translate(cx, (ust + alt) / 2); x.scale(a, c);
@@ -485,8 +1026,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       x.fillStyle = k2; x.fillRect(-1.3, -1.3, 2.6, 2.6); x.restore();
     }
     x.globalCompositeOperation = "source-over";
-    if (cikis < 1) resmet(eski, eskiG, cikis, zaman, true);
-    resmet(yeni, p * (1 - cikan), cikan, zaman, true);
+    if (akis >= 1) { if (cikis < 1) resmet(eski, eskiG, cikis, zaman, true); resmet(yeni, p * (1 - cikan), cikan, zaman, true); }
     // Rude konuşurken ya da not yazılırken şarkının sözü çekilir.
     const gizle = document.body.classList.contains("fisilti") ? 0 : (1 - Math.min(1, h.E * 1.5)) * (1 - cikan);
     if (giden) soyle(giden, 99, gizle, ust, alt);
@@ -502,31 +1042,34 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     x.globalCompositeOperation = "source-over";
   }
   function kare(s) {
-    if (!acik && !yol && sirada === undefined) { calisiyor = false; tuval.hidden = true; document.body.classList.remove("sahne"); return; }
+    if (!acik && !yol && sirada === undefined) { calisiyor = false; tuval.hidden = true; document.body.classList.remove("sahne", "tebesir"); return; }
     requestAnimationFrame(kare);
     // Elle çizilmiş gibi, saniyede 15 kare. Telefonu da yormaz.
     if (s - once < 62) return;
     const dt = Math.min(.12, (s - once) / 1000);
     once = s;
-    if (!yol && sirada !== undefined) {
+    // Sıradaki şarkıya Rude iken geçilir, resim yarıda kesilmez.
+    if (sirada !== undefined && (!yol || sirada && yeni === RUDE && akis >= 1 && !giden)) {
       satirlar = sirada;
       sirada = undefined;
-      plan = satirlar ? sozPlani(satirlar) : [];
-      eski = yeni = "gece"; g = 0; cikis = 1; satir = -1; yazi = giden = null;
+      plan = sozPlani(satirlar || [], siradaCizim); cizim = siradaCizim; ortam = siradaOrtam; dunya = dunyaZ = 0;
+      if (!yol) g = 0;
+      eski = yeni = RUDE; cikis = akis = 1; satir = -1; yazi = giden = null;
     }
-    const h = hal(), ac = acik && satirlar && sirada === undefined && !h.kalp;
+    const h = hal(), ac = acik && satirlar && sirada !== null && !h.kalp;
     yol = kis(yol + (ac ? dt / .5 : -dt / 1.4));
     if (!yol && !ac) { x.clearRect(0, 0, tuval.width, tuval.height); g = 0; return; }
     tuval.hidden = false;
     document.body.classList.toggle("sahne", yol > .2);
+    document.body.classList.toggle("tebesir", yeni === RUDE);
     adim(dt);
     ciz(h);
   }
   const uyan = () => { if (!calisiyor) { calisiyor = true; requestAnimationFrame(kare); } };
   tuval.hidden = true;
   return {
-    // l: [{ t: saniye, metin }] ya da null. oku(): şarkının o anki saniyesi ya da null. Eskisi silinmeden yenisi çizilmez.
-    sozler(l, oku) { sirada = l; yerOku = oku || (() => null); uyan(); },
+    // l: [{ t: saniye, metin }] ya da null. cizim: [[resim, kelimeler]]. dunyasi: [gökyüzü, zemin]. oku(): { t, son, dur } ya da null. Eskisi silinmeden yenisi çizilmez.
+    sozler(l, cizim, dunyasi, oku) { sirada = l; siradaCizim = cizim || []; siradaOrtam = dunyasi; yerOku = oku || (() => null); uyan(); },
     ac(evet) { if (acik !== evet) { acik = evet; uyan(); } },
   };
 }

@@ -217,8 +217,7 @@ function notuHazirla() {
   const n = calan.notlar || [], i = notSira.get(calan.url) || 0;
   sarkiNotu = n.length ? n[i % n.length] : null;
   notSira.set(calan.url, i + 1);
-  if (orulu(calan)) rude.zambakOr(orulu(calan));
-  else { rude.zambak(false); sozKapa(); }
+  if (orulu(calan)) { rude.zambakOr(orulu(calan)); sozKapa(); } else orguAc();
 }
 
 // Sitede şarkı eklenince, silinince ya da notu değişince çağrılır. Çalan şarkı kesilmez.
@@ -368,39 +367,34 @@ async function analizEt() {
 }
 // Şarkıda Rude'un döneceği hal.
 const orulu = s => s.zambak ? "zambak" : s.takanaka ? "takanaka" : "";
-// Sözü olan şarkıda ilk sözden az önce sözler bütün sayfaya yayılır. Uzun enstrümantalde ve şarkının sonunda Rude'a toplanır.
+// Sözü olan şarkı baştan sona tebeşirle çizilir, Rude o şarkıda kapanır. Başta, sonda ve duraklatınca tebeşirden bir Rude belirir.
 const sahne = sahneKur($("sahne"), $("rude"), $("yazi"), rude.hal);
-let sozlu = null, sozBolum = [];
+let sozlu = null;
+// Görünüm menüden seçilir: "lyrics" sözleri çizer, "rude" her şarkıda Rude'u gösterir. Seçim bu cihazda hatırlanır.
+let gorunum = "lyrics";
+try { if (localStorage.getItem("lumivela-gorunum") === "rude") gorunum = "rude"; } catch { /* yok */ }
+window.gorunumSec = g => {
+  gorunum = g;
+  try { localStorage.setItem("lumivela-gorunum", g); } catch { /* yok */ }
+  if (calan && basladi) orguAc();
+};
 function sozKapa() {
   if (sozlu) sahne.sozler(null);
   sahne.ac(false);
   sozlu = null;
-  sozBolum = [];
 }
 function orguAc() {
   rude.zambak(!!orulu(calan), orulu(calan) || undefined);
   // Zambak, panda ve ikimizin şarkısı kendi sahnesindedir, sözler onlara karışmaz.
-  const soz = orulu(calan) || calan.evren ? "" : calan.soz;
+  const soz = gorunum === "rude" || orulu(calan) || calan.evren ? "" : calan.soz;
   if (!soz) return sozKapa();
   if (sozlu !== calan.url + soz) {
-    const url = calan.url, satirlar = sozOku(soz);
+    const url = calan.url;
     sozlu = url + soz;
-    sozBolum = [];
-    satirlar.forEach((s, i) => {
-      if (!s.metin) return;
-      const bas = s.t - 3.5, son = Math.min(satirlar[i + 1]?.t ?? 1e9, s.t + 8) + 3, b = sozBolum.at(-1);
-      if (b && bas - b[1] < 12) b[1] = son; else sozBolum.push([bas, son]);
-    });
-    sahne.sozler(satirlar, () => muzik.loop || degisiyor || calan?.url !== url ? null : muzik.currentTime);
+    sahne.sozler(sozOku(soz), cizimBul(calan, yayin.sarkilar), ortamBul(calan, yayin.sarkilar), () => muzik.loop || degisiyor || calan?.url !== url ? null : { t: muzik.currentTime, son: sesSonu(), dur: muzik.paused });
   }
-  sozBak();
+  sahne.ac(true);
 }
-function sozBak() {
-  if (!sozlu || muzik.loop || degisiyor) return;
-  const t = muzik.currentTime;
-  sahne.ac(sozBolum.some(([a, b]) => t >= a && t < b) && t < sesSonu() - 3);
-}
-setInterval(sozBak, 400);
 // Sahne açıkken düğmeler gizlidir. Dokununca, fare oynayınca ya da klavyeyle gelince 4 saniye görünür, müzik duruyorken, menüde ve not yazarken kalır.
 let uyanik = 0;
 const uyandir = () => { uyanik = performance.now() + 4000; document.body.classList.add("uyanik"); };
