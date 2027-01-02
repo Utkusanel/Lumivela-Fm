@@ -23,7 +23,7 @@ h1.parlak{color:color-mix(in srgb,var(--ikimiz,#e9eaec),#fff calc(var(--parla)*4
 #durum:disabled::after{display:none}
 /* Saydam menü: Rude arkasından görünür. */
 header{position:relative;z-index:3}
-#menu{position:absolute;right:0;top:calc(100% + .6rem);width:min(23rem,100%);max-height:min(66dvh,34rem);display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:#1c1e21b8;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 0 0 1px #ffffff14,0 16px 40px #0007;color:var(--parlak);white-space:normal}
+#menu{position:absolute;right:0;top:calc(100% + .6rem);width:min(23rem,100%);max-height:min(66dvh,34rem);display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:#1c1e21e0;box-shadow:0 0 0 1px #ffffff14,0 16px 40px #0007;color:var(--parlak);white-space:normal}
 #menu[hidden]{display:none}
 #menu small{font-size:.875rem;font-weight:500;color:#c3c6ca}
 #menu .ad{min-width:0;display:grid;text-align:left}
@@ -110,7 +110,8 @@ body.fisilti :is(#ekran,#yazi){opacity:0;transition:opacity .3s}
 .harf{position:relative;display:inline-block;height:1.3em;vertical-align:bottom}
 /* Sayaç: harfin yerinden alfabe yana akar, yavaşlayıp asıl harfte durur. Kenarlar yumuşaktır. */
 .harf b{font-weight:inherit;visibility:hidden}
-.pencere{position:absolute;inset:0 -.06em;overflow:hidden;animation:belir .15s var(--bekle) backwards;-webkit-mask:linear-gradient(90deg,#0000,#000 22%,#000 78%,#0000);mask:linear-gradient(90deg,#0000,#000 22%,#000 78%,#0000)}
+.pencere{position:absolute;inset:0 -.06em;overflow:hidden;animation:belir .15s var(--bekle) backwards}
+.pencere::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--zemin),#17181a00 22%,#17181a00 78%,var(--zemin))}
 .serit{position:absolute;inset:0;animation:say .9s cubic-bezier(.33,1,.68,1) var(--bekle) both}
 .serit i{position:absolute;inset:0;display:flex;justify-content:center;font-style:normal}
 .harf.beliren{animation:belir .3s calc(var(--bekle) + .5s) backwards}

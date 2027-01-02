@@ -736,6 +736,8 @@ const sure = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2
 
 // Frekans kadranı aynı zamanda şarkının ilerleme çubuğu.
 function ciz() {
+  const kl = document.body.classList;
+  if (kl.contains("sahne") && !kl.contains("uyanik")) return;   // Sahne oynarken kadran görünmez.
   const c = $("cizgiler"), k = window.devicePixelRatio || 1, g = c.clientWidth, y = c.clientHeight;
   if (c.width !== Math.round(g * k)) c.width = Math.round(g * k);
   if (c.height !== Math.round(y * k)) c.height = Math.round(y * k);

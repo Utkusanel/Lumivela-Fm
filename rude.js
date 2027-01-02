@@ -2,6 +2,8 @@
 // Dokunmaya ve imlece tepki vermez, yalnızca yanlış şifrede kızarır. Çok nadiren
 // glitch ile iki saniyeliğine kendi renginde bir kalbe döner.
 const RUDE_FRAG = `precision highp float;
+// Gürültü her noktada yeniden hesaplanmaz, küçük bir dokudan okunur.
+uniform sampler2D GR;
 // L: titreşimin boyu, N: titreşimin anı. U, M, V: bas, orta, tiz. Bas ağır akar, boyu vuruşla değişmez: Rude kalp gibi atmaz.
 // VR: son dört vuruş (yönü, yaşı, gücü). Her biri yüzeyde bir yerden doğup iki yana yürüyen bir dalgadır, sonra halkalara geçer.
 // B: uyku, C: konuşurken kıpırtı, I: yeni şarkıya kulak kabartma.
@@ -13,19 +15,19 @@ uniform vec4 MR;uniform vec3 MS;
 float Kp;
 const vec3 W=vec3(1.,.95,.92);
 float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
-float fb(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*ns(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return v;}
+float ns(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return texture2D(GR,(i+f+.5)*.00390625).r;}
 // Cam kürenin içindeki bir ışık tülü: gürültünün orta çizgisi boyunca parlayan yumuşak kıvrım.
 float tul(vec2 p,float w){float v=ns(p)*.6+ns(p*2.03+3.7)*.28+ns(p*4.1-1.3)*.12;return exp(-pow((v-.5)*w,2.));}
 vec3 pal(float x){x=fract(x)*4.;return x<1.?mix(Y,O,x):x<2.?mix(O,P,x-1.):x<3.?mix(P,W,x-2.):mix(W,Y,x-3.);}
 
 // gec: halkalar vuruşu biraz sonra duyar. Karşılıklı iki yandan doğar, küre ne büyür ne yerinden oynar.
-float vurus(float a,float gec){float t=0.;for(int i=0;i<4;i++){float y=VR[i].y-gec;if(VR[i].z<=0.||y<=0.)continue;
-float u=acos(min(1.,abs(cos(a-VR[i].x)))),o=y*1.3;vec3 k=vec3(u-o,u+o,u-3.1416+o)*1.6;
+vec4 VU;void vurusYer(float a){for(int i=0;i<4;i++)VU[i]=VR[i].z>0.?acos(min(1.,abs(cos(a-VR[i].x)))):0.;}
+float vurus(float gec){float t=0.;for(int i=0;i<4;i++){float y=VR[i].y-gec;if(VR[i].z<=0.||y<=0.)continue;
+float u=VU[i],o=y*1.3;vec3 k=vec3(u-o,u+o,u-3.1416+o)*1.6;
 t+=VR[i].z*smoothstep(0.,.3,y)*exp(-2.2*y)*(exp(-k.x*k.x)+exp(-k.y*k.y)+exp(-k.z*k.z)-1.1);}return t;}
 // Kp: bu noktada küreden kalbe geçiş.
 vec4 sahne(vec2 p){
-float r=length(p),a=atan(p.y,p.x);
+float r=length(p),a=atan(p.y,p.x);if(r>1.28)return vec4(0.);vurusYer(a);
 float vur=fract(T*.55),bt=(exp(-9.*vur)+.6*exp(-9.*fract(vur+.72)))*E*(.35+.65*Kp);
 float s=1.04+.1*bt;vec2 q=p/s;
 // Hafifçe yana yatık, bir yanı biraz daha dolgun kalp.
@@ -38,7 +40,7 @@ float ana=r-.495+.035*I-.022*U-.02*E-.016*sin(T*1.7)*cos(2.*a);
 // Karşılıklı noktalar birlikte itilir: biçim değişir, kürenin merkezi yerinden oynamaz.
 vec2 yn=vec2(cos(a),sin(a))*1.3,ak=vec2(T*.8,-T*.6);
 float itme=(ns(yn+ak)+ns(ak-yn)-1.)*(.032+.03*M+.045*U)+(ns(p*2.6+vec2(-T*.5,T*.6))-.5)*(.012+.02*V);
-float vr=vurus(a,0.)*(1.-.75*B)*(1.-.8*I)*(1.-Kp);
+float vr=vurus(0.)*(1.-.75*B)*(1.-.8*I)*(1.-Kp);
 itme*=(1.-.75*B)*(1.-.8*I);
 // Konuşurken yüzeyinde iki yandan yürüyen küçük dalgalar gezer, küre büyüyüp küçülmez.
 itme+=C*(.017*sin(3.*a-N*.42)+.011*sin(4.*a+N*.31+1.));
@@ -49,12 +51,14 @@ itme-=D.z*exp(-dot(p-D.xy,p-D.xy)*9.);
 itme+=A*(.03+.17*pow(ns(vec2(cos(a),sin(a))*4.5+vec2(T*1.1,-T*.9)),2.));
 float d=mix(ana-F*cos(a*H+X)-itme-.062*vr,hh*s,Kp);
 float ic=smoothstep(.008,-.008,d),k=1.-exp(min(d,0.)*7.);
+// Kürenin içi yalnızca içeride, halkalar yalnızca dışarıda hesaplanır.
+vec3 y=vec3(0.);if(ic>0.){
 // Cam küre: kenardan içeri derinlik (z), içinde ayrı hızlarda dönen üç ışık tülü. Uzak tül daha koyu ve ağır.
 float ice=clamp(-d/.5,0.,1.),z=sqrt(max(0.,1.-(1.-ice)*(1.-ice)));vec2 u=p/(z*.55+.5);
 float don=T*.09;vec2 eg=vec2(ns(u*1.4+vec2(T*.22,-T*.1)),ns(u*1.4+vec2(-T*.16,T*.2)+7.))-.5;
 mat2 dd=mat2(cos(don),sin(don),-sin(don),cos(don));
 float t1=tul(dd*u*1.1+eg*1.5+vec2(T*.05,2.),4.6),t2=tul(u*dd*1.7+eg*2.2+vec2(5.,-T*.09),6.),t3=tul(dd*dd*u*2.5+eg*2.8+vec2(-T*.12,9.),8.);
-vec3 y=mix(Q*.55,mix(Q,O,.5),smoothstep(-.1,1.1,.5+dot(u,vec2(-.3,.45))));
+y=mix(Q*.55,mix(Q,O,.5),smoothstep(-.1,1.1,.5+dot(u,vec2(-.3,.45))));
 y=mix(y,mix(O,P,.45)*.85,t1*.6);y=mix(y,mix(O,Y,.35),t2*.5*(.4+.6*z));y=mix(y,Y,t3*t3*.55*(.3+.7*z));y=mix(y,W,t2*t3*.38);
 y*=mix(.55,1.08,smoothstep(.15,.95,z));
 y+=Y*gun*V*.3*t3;
@@ -65,16 +69,17 @@ float isik=dot(p,vec2(-.62,.78));y*=.92+.5*isik;
 y+=mix(O,Y,.5)*.3*exp(-dot(p-vec2(.15,-.27),p-vec2(.15,-.27))*17.)*gun;
 y+=W*.3*exp(-dot(p-vec2(-.17,.22),p-vec2(-.17,.22))*24.);
 vec2 ya=mat2(.8,.6,-.6,.8)*(p-vec2(-.2,.27));y+=W*.5*exp(-(ya.x*ya.x*160.+ya.y*ya.y*1100.))*gun;
-y+=mix(O,Y,.45)*(exp(d*20.)*.6+pow(1.-z,3.)*.12)+(bt*Kp+U*.3*gun)*.12;
+y+=mix(O,Y,.45)*(exp(d*20.)*.6+pow(1.-z,3.)*.12)+(bt*Kp+U*.3*gun)*.12;}
+if(ic>=1.)return vec4(clamp(y*(1.-.3*B),0.,1.),1.);
 // Çekirdeği saran ışık pusu: çizgisi yok, kenarda yoğun, dışarı doğru erir ve ağır ağır dolanır.
 float dis=max(d,0.),fl=ns(p*2.1+vec2(T*.3,-T*.22))*.65+ns(p*4.3+vec2(-T*.35,T*.28))*.35;
 float boy=(.075+.13*fl)*(1.+.3*E+.35*bt*Kp+gun*(.45*U+.35*M))*(1.-.45*B)*(1.-.5*I);float al1=exp(-dis/boy)*(.5+.32*fl);
-vec3 hc=vec3(0.);float ha=0.;
+vec3 hc=vec3(0.);float ha=0.,ince=max(.005,2.6/S.x); // Küçük tuvalde halkalar noktalanmaz.
 for(int i=0;i<5;i++){float f=float(i);
 float o=(.2-.03*I-.02*B)+.028*f+sin(a*(2.+mod(f,3.))+T*(.7+f*.17)+f*1.9)*(.03+.06*E*Kp+.012*M)*(1.-.6*I)*(1.-.5*B)+.05*bt*Kp+gun*(.035*U+L*.8*sin(a*(8.+f*2.)+f)*sin(N*.9+f*1.3))
 +gun*V*.012*sin(a*(9.+f*4.)+T*(5.+f))*(.5+.5*sin(a*2.-T*1.5+f));
 float e=.8-.09*f; // Halkalar çekirdeğin biçimini izler, dıştakiler daha az ve gecikmeli.
-float dh=mix(ana-e*(F*cos(a*H+X-.16*f)+itme)-.052*vurus(a,.05+.045*f)*(1.-B)*(1.-I),hh*s,Kp),w=.0065/(abs(dh-o)+.005);hc+=pal(f*.21)*w;ha+=w*.75;}
+float dh=mix(ana-e*(F*cos(a*H+X-.16*f)+itme)-.052*vurus(.05+.045*f)*(1.-B)*(1.-I),hh*s,Kp),w=.0065*sqrt(ince*200.)/(abs(dh-o)+ince);hc+=pal(f*.21)*w;ha+=w*.75;}
 hc/=max(ha/.75,.0001);
 float son=smoothstep(1.28,1.1,r);al1*=son;ha=clamp(ha*son,0.,1.);
 vec3 fc=mix(mix(Q,O,.75),Y,smoothstep(.15,.7,al1));fc=mix(fc,Y,smoothstep(.5,.85,al1)*.5);
@@ -568,6 +573,18 @@ function rudeKur(tuval) {
   function hazirla() {
   const pr = rudePr = gl.createProgram();
   zambak = null;
+  // Gürültü dokusu: 7. yuvada durur, zambağın dokularına karışmaz.
+  const gr = new Uint8Array(65536 * 4);
+  const f = Math.fround;
+  for (let i = 0; i < 65536; i++) {
+    const a = ((i & 255) + 128) % 256 - 128, b = ((i >> 8) + 128) % 256 - 128, s = Math.sin(f(f(a * f(127.1)) + f(b * f(311.7)))) * 43758.5453;
+    gr.fill((s - Math.floor(s)) * 255.99, i * 4, i * 4 + 4);
+  }
+  gl.activeTexture(gl.TEXTURE7);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, gr);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.activeTexture(gl.TEXTURE0);
   for (const n in bicimler) bicimler[n].hazir = null;
   for (const [tur, kod] of [[gl.VERTEX_SHADER, "attribute vec2 p;void main(){gl_Position=vec4(p,0,1);}"], [gl.FRAGMENT_SHADER, RUDE_FRAG]]) {
     const s = gl.createShader(tur);
@@ -579,6 +596,7 @@ function rudeKur(tuval) {
   gl.bindAttribLocation(pr, 0, "p");
   gl.linkProgram(pr);
   gl.useProgram(pr);
+  gl.uniform1i(gl.getUniformLocation(pr, "GR"), 7);
   gl.bindBuffer(gl.ARRAY_BUFFER, ucgenTampon = gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0);
@@ -715,10 +733,10 @@ function rudeKur(tuval) {
   tuval.addEventListener("webglcontextrestored", () => { hazirla(); yedek = false; kutu.classList.remove("yedek"); });
 
   // Çözünürlük ekrana göre seçilir, cihaz yetişemezse kademeli düşer.
-  let oran = 1, zambakOran = 1, yavas = 0;
+  let oran = 1, zambakOran = 1, yavas = 0, rahat = 0, geri = 3;
   function boyutla() {
     // Zambak açıkken küre çizilmez, boşalan güç küçük yazıların netliğine gider.
-    const net = d.R > .5, b = Math.round(Math.min(net ? 1300 : 720, tuval.clientWidth * Math.min(devicePixelRatio || 1, net ? 3 : 1.6)) * (net ? zambakOran : oran));
+    const net = d.R > .5, b = Math.round(Math.min(net ? 1100 : 640, tuval.clientWidth * Math.min(devicePixelRatio || 1, net ? 2.5 : 1.5)) * (net ? zambakOran : oran));
     if (b && tuval.width !== b) tuval.width = tuval.height = b;
   }
 
@@ -947,12 +965,17 @@ function rudeKur(tuval) {
   }
   function kare(s) {
     // Saniyede 30 kare, uyurken 20: göz farkı görmez, telefon ısınmaz.
-    if (s - once < (d.B > .9 && !zambakYol ? 48 : 31)) { requestAnimationFrame(kare); return; }
-    const gecen = s - once, dt = Math.min(.05, gecen / 1000);
-    yavas = gecen > 52 && gecen < 400 && d.B < .5 ? yavas + 1 : Math.max(0, yavas - 1);
-    if (yavas > 45) {
-      if (d.R > .5) { if (zambakOran > .5) zambakOran *= .85; } else if (oran > .4) oran *= .8;
-      yavas = 0;
+    if (s - once < (gizli >= .9 ? 62 : d.B > .9 && !zambakYol ? 48 : 31)) { requestAnimationFrame(kare); return; }
+    const gecen = s - once, dt = Math.min(gizli >= .9 ? .08 : .05, gecen / 1000);
+    yavas = gecen > 46 && gecen < 400 && d.B < .5 && gizli < .9 ? yavas + 1 : Math.max(0, yavas - .5);
+    rahat = yavas || gizli >= .9 || d.B > .5 ? 0 : rahat + gecen;
+    if (yavas > 14) {
+      if (d.R > .5) { if (zambakOran > .5) zambakOran *= .85; } else if (oran > .55) oran *= .8;
+      yavas = rahat = 0;
+    } else if (rahat > 3e4 && geri > 0 && (oran < 1 || zambakOran < 1)) {
+      // Geçici bir takılma netliği kalıcı düşürmez: yarım dakika rahat giderse geri çıkar, en çok üç kez.
+      oran = Math.min(1, oran / .8); zambakOran = Math.min(1, zambakOran / .85);
+      rahat = 0; geri--;
     }
     once = s;
     d.E += (hedef - d.E) * Math.min(1, dt * 4);

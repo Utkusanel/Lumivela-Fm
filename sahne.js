@@ -736,7 +736,36 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
   let r = 1, cx = 0, cy = 0, W = 1, H = 1, X = 1, U = 1, A = 1, kaynama = 0, tohum = 0, kalin = 1;
   const kis = v => Math.min(1, Math.max(0, v)), yum = (a, b, v) => { v = kis((v - a) / (b - a)); return v * v * (3 - 2 * v); };
   const nk = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
-  const gurultu = (a, b) => { const i = Math.floor(a), f = a - i; return (nk(i, b) + (nk(i + 1, b) - nk(i, b)) * f * f * (3 - 2 * f)) * 2 - 1; };
+  const GT = Float32Array.from({ length: 4096 }, (_, i) => nk(i, 1.7) * 2 - 1);
+  const gurultu = (a, b) => { const i = Math.floor(a), f = a - i, j = i + Math.floor(b * 37.7), u = GT[j & 4095]; return u + (GT[j + 1 & 4095] - u) * f * f * (3 - 2 * f); };
+  // Aynı renk, kalınlık ve ışıktaki çizgiler biriktirilir, tek seferde çizilir. Araya dolgu, kırpma ya da kamera girince boşalır.
+  let yigin = new Map();
+  function bosalt() {
+    if (!yigin.size) return;
+    const y = yigin, g = x.globalCompositeOperation, a = x.globalAlpha, w = x.lineWidth, s = x.strokeStyle;
+    yigin = new Map();
+    x.globalCompositeOperation = "source-over";
+    for (const q of y.values()) { x.strokeStyle = q.renk; x.lineWidth = q.w; x.globalAlpha = q.a; ciz0.call(x, q.yol); }
+    x.globalCompositeOperation = g; x.globalAlpha = a; x.lineWidth = w; x.strokeStyle = s;
+  }
+  const ciz0 = CanvasRenderingContext2D.prototype.stroke;
+  const biriktir = c => { for (const m of ["save", "restore", "clip", "fill", "stroke", "fillRect", "clearRect", "fillText", "strokeText", "drawImage", "translate", "scale", "rotate", "setTransform"]) { const f = c[m]; c[m] = function (...a) { if (yigin.size) bosalt(); return f.apply(this, a); }; } return c; };
+  biriktir(asil); biriktir(arkaX);
+  const tuvalYap = () => { const c = document.createElement("canvas"); return { c, x: biriktir(c.getContext("2d")) }; };
+  const basla = (c, o, a = 0, b = 0) => { x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = "source-over"; x.globalAlpha = 1; x.clearRect(0, 0, c.width, c.height); x.setTransform(o, 0, 0, o, a * o, b * o); x.lineCap = x.lineJoin = "round"; };
+  // Dolgu: silme, renk ve tarama tek karoda hazır durur.
+  const karolar = {};
+  function karo(renk, koyu) {
+    const k = renk + koyu; if (karolar[k]) return karolar[k];
+    const c = document.createElement("canvas"); c.width = 66; c.height = 110; const q = c.getContext("2d");
+    q.fillStyle = "#17181a"; q.fillRect(0, 0, 66, 110); if (koyu) { q.globalAlpha = koyu < 1 ? .2 : .3; q.fillStyle = q.strokeStyle = TEBESIR[renk]; q.fillRect(0, 0, 66, 110); }
+    if (koyu) { q.globalAlpha = koyu > 1 ? .7 : koyu < 1 ? .55 : .5; q.lineWidth = koyu < 1 ? 4.4 : 4.8; q.beginPath(); for (let i = -7; i < 13; i++) { q.moveTo(i * 11 - 6.6, 121); q.lineTo(i * 11 + 72.6, -11); } q.stroke(); }
+    return karolar[k] = asil.createPattern(c, "repeat");
+  }
+  function doku(yolu, renk, koyu, alfa) {
+    const p = karo(renk, koyu), k = (koyu < 1 ? .59 : .5) * olcu; p.setTransform(new DOMMatrix([k, 0, 0, k, [0, 1.3, -1, .6][kaynama], 0]));
+    x.globalCompositeOperation = "source-over"; x.globalAlpha = alfa; x.fillStyle = p; x.fill(yolu);
+  }
 
   // Tebeşirin kâğıda tutunmadığı yerler: çizgilerin üstünden silinen ince taneler.
   const tane = document.createElement("canvas");
@@ -773,18 +802,17 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       c.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, s]);
       if (s >= son) break;
     }
-    x.strokeStyle = renk;
-    for (const [w, o, kay] of [[en * 2.6, .1, 0], [en, .9, 0], [en * .5, .55, en * .42]]) {
-      x.globalAlpha = o * alfa;
-      x.lineWidth = w * kalin;
-      x.beginPath();
-      let q = null;
-      c.forEach((m, i) => {
-        const k = oyna * (.5 + en * .22), a = m[0] + kay + k * (gurultu(m[2] / 26, no + kaynama * 77 + kay) + .6 * gurultu(m[2] / 70, no + 500)), b = m[1] + kay + k * (gurultu(m[2] / 26, no + kaynama * 77 + 31 + kay) + .6 * gurultu(m[2] / 70, no + 900));
-        if (!i) x.moveTo(a, b); else if (i === c.length - 1) x.lineTo(a, b); else x.quadraticCurveTo(q[0], q[1], (q[0] + a) / 2, (q[1] + b) / 2);
-        q = [a, b];
-      });
-      x.stroke();
+    const k = oyna * (.5 + en * .22), son1 = c.length - 1;
+    for (let g = 0; g < 2; g++) {
+      const kay = g ? en * .42 : 0, w = Math.max(.5, Math.round((g ? en * .5 : en * 1.06) * kalin * 4) / 4), al = Math.round((g ? .55 : .93) * Math.min(1, alfa) * 24) / 24;
+      if (!al) continue;
+      const ad = renk + w + "|" + al; let q = yigin.get(ad); if (!q) yigin.set(ad, q = { renk, w, a: al, yol: new Path2D() });
+      const yol = q.yol, b1 = no + kaynama * 77 + kay; let u = 0, v = 0;
+      for (let i = 0; i <= son1; i++) {
+        const m = c[i], s1 = m[2] / 26, s2 = m[2] / 70, a = m[0] + kay + k * (gurultu(s1, b1) + .6 * gurultu(s2, no + 500)), b = m[1] + kay + k * (gurultu(s1, b1 + 31) + .6 * gurultu(s2, no + 900));
+        if (!i) yol.moveTo(a, b); else if (i === son1) yol.lineTo(a, b); else yol.quadraticCurveTo(u, v, (u + a) / 2, (v + b) / 2);
+        u = a; v = b;
+      }
     }
   }
 
@@ -1255,14 +1283,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       const n = q.n.map(git), a = n.map(m => m[0]), b = n.map(m => m[1]), x0 = Math.min(...a), x1 = Math.max(...a), y0 = Math.min(...b), y1 = Math.max(...b);
       if (x1 - x0 < 7 || y1 - y0 < 7) continue;
       const yolu = new Path2D(); n.forEach((m, i) => i ? yolu.lineTo(m[0], m[1]) : yolu.moveTo(m[0], m[1])); yolu.closePath();
-      x.globalCompositeOperation = "destination-out"; x.globalAlpha = .9 * f; x.fillStyle = "#000"; x.fill(yolu);
-      x.globalCompositeOperation = "source-over"; x.globalAlpha = .2 * f; x.fillStyle = TEBESIR[q.renk]; x.fill(yolu);
-      if (!tara || x1 - x0 < 16) continue;
-      // Tarama bir kalemde, ileri geri.
-      x.save(); x.clip(yolu); x.globalAlpha = .55 * f; x.strokeStyle = TEBESIR[q.renk]; x.lineWidth = 2.6 * olcu; x.beginPath();
-      const ara = 6.5 * olcu, h = y1 - y0; let no = 0;
-      for (let s = x0 - h * .7; s < x1 + ara; s += ara, no++) { const o = 2.4 * gurultu(no * .9, kaynama * 7 + 3); if (no % 2) { x.lineTo(s + h * .7 + o, y0 - 2); x.lineTo(s - o, y1 + 2); } else { x.lineTo(s + o, y1 + 2); x.lineTo(s + h * .7 - o, y0 - 2); } }
-      x.stroke(); x.restore();
+      doku(yolu, q.renk, tara && x1 - x0 >= 16 ? .9 : 0, .95 * f);
     }
   }
   const IRI = 1.17;
@@ -1761,16 +1782,11 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     if (cekim.tema === "suc" && h === "tasi") { const a = k.eB[0], b = k.eB[1] + .13, n = [[a - .17, b - .07], [a - .12, b - .12], [a + .12, b - .12], [a + .17, b - .07], [a + .17, b + .1], [a - .17, b + .1], [a - .17, b - .07]]; c.dolu(n, "mavi", 2); c(n, "mavi", 2.7, false); c([[a + .05, b - .05], [a - .04, b - .04], [a + .04, b + .02], [a - .05, b + .04]], "sari", 2.6, true); c([[a, b - .08], [a, b + .07]], "sari", 2.2, false); for (let i = 0; i < 5; i++) { const u = sar(t * .7 + i / 5, 1), q = a - .15 - .6 * u, v = b - .1 - .35 * u + .5 * u * u + .03 * S1(t, 6, i); const m = kut(q, v, .11, .065); c(m, "sari", 2, false, 1 - u); c(daireN(q + .055, v + .032, .015, .015, 6), "ak", 1.5, true, 1 - u); } return true; }
     return false;
   }
-  let solgun = 1, klipAn = 0, arkaG = 0, yorgun = 0, sayac = 16;
+  let solgun = 1, klipAn = 0, arkaG = 0, yorgun = 0, sayac = 0, rahat = 0, taban = 0, ciktim = false;
   function boya2(n, renk, tara) {
     const yolu = new Path2D(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     n.forEach((m, i) => { i ? yolu.lineTo(m[0], m[1]) : yolu.moveTo(m[0], m[1]); x0 = Math.min(x0, m[0]); x1 = Math.max(x1, m[0]); y0 = Math.min(y0, m[1]); y1 = Math.max(y1, m[1]); }); yolu.closePath();
-    x.globalCompositeOperation = "destination-out"; x.globalAlpha = .96 * solgun; x.fillStyle = "#000"; x.fill(yolu);
-    x.globalCompositeOperation = "source-over"; if (!tara) return;
-    x.globalAlpha = .3 * solgun; x.fillStyle = TEBESIR[renk]; x.fill(yolu);
-    if (x1 - x0 < 12) return;
-    x.save(); x.clip(yolu); x.globalAlpha = (tara > 1 ? .7 : .5) * solgun; x.strokeStyle = TEBESIR[renk]; x.lineWidth = 2.4 * olcu; x.beginPath();
-    const h = y1 - y0, ara = 5.5 * olcu; for (let s = x0 - h * .6; s < x1 + ara; s += ara) { x.moveTo(s, y1 + 2); x.lineTo(s + h * .6, y0 - 2); } x.stroke(); x.restore();
+    doku(yolu, renk, tara && x1 - x0 >= 12 ? +tara || 1 : 0, .97 * solgun);
   }
   // Resim nerede durur: yerde, masada, tavandan sarkar, elde taşınır. Yazmayanlar gökte süzülür.
   const TIP = {};
@@ -1791,9 +1807,24 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
   function resimKoy(i, px, py, s, k, boya, t, dik) {
     if (kayit) { if (s > 3) for (let j = 0; j < 8; j++) kayit.n.push([px + Math.cos(j) * s, py + Math.sin(j) * s]); return; }
     const ad = cizim[i]?.[0]; if (!ad || s < 3) return;
+    const sb = Math.round(Math.log(s) * 4), s0 = Math.exp(sb / 4), ak = i + "|" + boya + "|" + sb, yc = 1.75 * s0, px0 = Math.ceil(2 * yc * oran);
+    let D = damga.get(ak); const kk = Math.min(1, k), yeniD = !D || D.ad !== ad || D.o !== oran;
+    if (yeniD || (kk !== D.k ? zaman - D.z > .1 || kk === 1 : zaman - D.z > .22 && damgaHak > 0)) {
+      if (!yeniD && kk === D.k) damgaHak--;
+      if (!D) { if (damga.size > 36) { const e = damga.keys().next().value; D = damga.get(e); damga.delete(e); } else D = tuvalYap(); }
+      if (D.c.width !== px0) D.c.width = D.c.height = px0;
+      bosalt(); const ex = x, es = solgun; x = D.x; solgun = 1; basla(D.c, oran, yc, yc);
+      resimCiz(ad, i, 0, 0, s0, kk, boya, t); bosalt(); x = ex; solgun = es; D.ad = ad; D.k = kk; D.o = oran; D.z = zaman;
+    }
+    damga.delete(ak); damga.set(ak, D);
+    { const o = (dik ? .008 : .07) * S1(t, 1.1, i * 2), e = yc * s / s0, a = x.globalAlpha; x.save(); x.globalCompositeOperation = "source-over"; x.globalAlpha = Math.min(1, solgun); x.translate(px, py); x.rotate(o); x.drawImage(D.c, -e, -e, 2 * e, 2 * e); x.restore(); x.globalAlpha = a; }
+  }
+  const damga = new Map(); let damgaHak = 0, oran = 1;
+  function resimCiz(ad, i, px, py, s, k, boya, t) {
     const eX = X, eU = U, eA = A; X = 1.35; U = 1.3; A = 1.35;
     const l = cizgiler({ sekil: ad, kadraj: 0, boya }, t); X = eX; U = eU; A = eA;
-    const o = (dik ? .008 : .07) * S1(t, 1.1, i * 2), git = m => [px + (m[0] * Math.cos(o) - m[1] * Math.sin(o)) * s, py + (m[0] * Math.sin(o) + m[1] * Math.cos(o)) * s], kac = q => kis((k * 1.25 - q.d * .95) / .3) * solgun;
+    git = m => [px + m[0] * s, py + m[1] * s], kac = q => kis((k * 1.25 - q.d * .95) / .3) * solgun;
+    tohum = 130000 + i * 300;
     doldur(l, git, q => yum(.4, 1, kac(q)), s > 26);
     const w = Math.min(1.15, .5 + s / 160);
     for (const q of l) kalem(q.n.map(git), TEBESIR[q.renk], Math.max(1.2, q.w * w * olcu), Math.min(1, kac(q) * 1.5), q.isik * solgun, .6);
@@ -1901,6 +1932,16 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     [[-1, .8], [1, .8]].forEach((y, i) => resimKoy((k + i) % resimSay, cx + y[0] * R1, m + y[1] * R1, HS * .06, kis(yas * 1.6 - .3 * i), i, t));
   }
   // Nakaratta arkası dolar, her dönüşte biraz daha. Kimi şarkının küçük resmini taşır; hüzünlü şarkıda yalnızca geçip giderler.
+  const katlar = {};
+  function seyrek(ad, no, f) {
+    if (kayit) return f();
+    const K = katlar[ad] ||= tuvalYap(), w = tuval.width, b = Math.min(tuval.height, Math.ceil((yerG() + 60) * oran));
+    if (K.no !== no || K.c.width !== w || K.c.height !== b || Math.abs(zaman - K.kare) > .12) {
+      if (K.c.width !== w || K.c.height !== b) { K.c.width = w; K.c.height = b; }
+      bosalt(); const ex = x; x = K.x; basla(K.c, oran); f(); bosalt(); x = ex; K.no = no; K.kare = zaman;
+    }
+    const a = x.globalAlpha; x.globalCompositeOperation = "source-over"; x.globalAlpha = 1; x.drawImage(K.c, 0, 0, w / oran, b / oran); x.globalAlpha = a;
+  }
   function dinleyenler(c, t, G, HS, sw, uzak) {
     if (kayit || cekim.tema === "derin") { if (!kayit) for (let i = 0; i < 5 + 3 * c.nakNo; i++) { const u = sar(t * .07 + nk(i, 41), 1), y = nk(i, 42), a = cx + (u * 2.6 - 1.3) * sw, b = G - HS * (.1 + .9 * y) + 6 * S1(t, 2, i), e = HS * (.018 + .014 * nk(i, 43)); kalem(egri([[a + e * 1.4, b], [a, b - e * .7], [a - e, b], [a - e * 1.8, b - e * .6], [a - e * 1.8, b + e * .6], [a - e, b], [a, b + e * .7], [a + e * 1.4, b]]), TEBESIR[RENK3[i % 4]], 2, 1, .7 * solgun); } return; }
     const ad = cekim.duygu, cosku = /^(nese|ask)$/.test(ad), n = Math.min(4 + 2 * c.nakNo + (sw > HS * .8 ? 4 : 0), 14), k = saat("dans", t);
@@ -1969,7 +2010,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     }
     // Kalabalık arkada, ufacık.
     if (c.vur.some(v => v.h === "kalabalik")) for (let n = 0; n < 7; n++) { const a = cx - sw * .9 + n * sw * .3; if ((c.iki ? [mer - dis / 2, mer + dis / 2] : [mer]).some(m => Math.abs(a - m) < boy * .2)) continue; const s = boy * (.42 + .1 * nk(n, 8)); const ck = kalemlik(a, G - 4 - (n % 2) * 10, Math.min(s, HS * .3), n % 2 ? 1 : -1); const y = -.05 * Math.abs(S1(t, 5, n)); ck(daireN(0, -.85 + y, .13), "ak", 2, true); if (cekim.tema === "maymun") for (const k of [-1, 1]) ck(daireN(k * .17, -.86 + y, .05, .05, 8), "sari", 2, true); ck([[0, -.72 + y], [0, -.35 + y]], RENK3[n % 3], 3.4, false); ck([[-.22, -.95 + y + .05 * S1(t, 5, n)], [0, -.62 + y], [.22, -.95 + y]], RENK3[n % 3], 2.4, false); ck([[-.1, 0], [0, -.35 + y], [.1, 0]], "ak", 2.4, false); }
-    if (c.nakarat && c.metin && !c.vur.some(v => v.h === "kalabalik") && !oto) dinleyenler(c, t, G, HS, sw, [...(c.iki ? [[mer - dis / 2, boy * .3], [mer + dis / 2, boy * .3]] : [[mer, boy * .34]]), ...resimler.filter(o => o?.[3] && o[3] !== "asili").map(o => [cx + o[0] * sw, o[2] * HS * 1.2])]);
+    if (c.nakarat && c.metin && !c.vur.some(v => v.h === "kalabalik") && !oto) seyrek("dinleyen" + c.no % 2, c.no, () => dinleyenler(c, t, G, HS, sw, [...(c.iki ? [[mer - dis / 2, boy * .3], [mer + dis / 2, boy * .3]] : [[mer, boy * .34]]), ...resimler.filter(o => o?.[3] && o[3] !== "asili").map(o => [cx + o[0] * sw, o[2] * HS * 1.2])]));
     const yuzler = [], koy = (kim, H0, px, yon) => {
       const s = boy * (H0.d.boy || 1), ters = H0.d.ters > .5 ? -1 : 1, yuzen = c.iki && /^(yuz|bat)$/.test(H0.v?.h) ? Math.max(0, 1.25 - dis / boy) * boy : 0, ayak = ayak0 + (kim === "a" ? -.62 : .1) * yuzen, c1 = kalemlik(px, ayak, s, yon * ters), d = { ...H0.d, x: H0.d.ters > .5 ? -H0.d.x : H0.d.x };
       { const y = kisiYer(d).bas, m = [px + y[0] * s * yon * ters, ayak + y[1] * s, s * .19]; yuzler.push(m); if (kayit) kayit.bas.push(m); }
@@ -2243,8 +2284,8 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     if (tur === "son") {
       // Gecenin sonu: orkestra toplanır, şarkıcı sahneden iner, çiftler gider. Salonda iki kişi ve ay ışığı kalır.
       const yer = G - HS * .3, q = bos ? 1 : p;
-      solgun = es * (bos ? .28 : .8 - .45 * q); kabukFon(kalemlik(cx, yer - 4, HS, 1), Math.min(.58, sw * .8 / HS), bos ? 0 : t); kursu(yer, cx, sw * .98);
-      if (!bos) orkestra(cx, yer - 2, Math.min(HS * .38, sw * .8), t * (1 - .5 * q), false, false); else { const c0 = kalemlik(cx + .3 * sw, yer, HS * .36, 1); davul(c0, 0); mikrofon(kalemlik(cx - .18 * sw, yer, HS * .36, 1), .1, -.62, 0); }
+      seyrek("balo" + c.no % 2, c.no, () => { solgun = es * (bos ? .28 : .8 - .45 * q); kabukFon(kalemlik(cx, yer - 4, HS, 1), Math.min(.58, sw * .8 / HS), bos ? 0 : t); kursu(yer, cx, sw * .98);
+      if (!bos) orkestra(cx, yer - 2, Math.min(HS * .38, sw * .8), t * (1 - .5 * q), false, false); else { const c0 = kalemlik(cx + .3 * sw, yer, HS * .36, 1); davul(c0, 0); mikrofon(kalemlik(cx - .18 * sw, yer, HS * .36, 1), .1, -.62, 0); } });
       solgun = es;
       if (bos) {
         // Pencereden ay vurur; yerde balon, konfeti, ters çevrilmiş sandalyeler.
@@ -2261,18 +2302,18 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       const A0 = halBul(c, "a", t), B0 = halBul(c, "b", t), s = Math.min(HS * (bos ? .84 : .74), sw * 1.3), px = cx + (bos ? 0 : sw * .12) + .05 * S1(t, 1.1) * s; spot(px, s * .56, bos ? .7 * (c.bitti ? 1 - .7 * p : 1) : .5); cift(px, G - 2, s, oyuncu, A0, B0, CIFT[v.h] ?? .27);
     } else if (tur === "solist") {
       const s = Math.min(HS * .84, sw * 1.5), yer = G - HS * .07, yn = c.no % 2 ? 1 : -1;
-      { solgun = es * .75; kabukFon(kalemlik(cx, yer - HS * .12, HS, 1), Math.min(.72, sw * .84 / HS), t); solgun = es * .5; orkestra(cx, yer - HS * .05, s * .6, t, sing, false); solgun = es; }
+      seyrek("balo" + c.no % 2, c.no, () => { solgun = es * .75; kabukFon(kalemlik(cx, yer - HS * .12, HS, 1), Math.min(.72, sw * .84 / HS), t); solgun = es * .5; orkestra(cx, yer - HS * .05, s * .6, t, sing, false); solgun = es; });
       spot(cx, sw * .46, .45); kursu(yer, cx, sw * .98); solistCiz(kalemlik(cx - .1 * s * yn, yer, s, yn), t, sing); sus(0, .66 * yn, .8, .17); sus(1, -.68 * yn, .86, .13);
       if (!c.metin) sus(2, .3 * yn, .98, .1);
     } else if (tur === "orkestra") {
       const s = Math.min(HS * .56, sw * .95), yer = G - HS * .2;
-      kabukFon(kalemlik(cx, yer - HS * .04, HS, 1), Math.min(.74, sw * .84 / HS), t); kursu(yer, cx, sw * .98); orkestra(cx, yer - 2, s, t, sing); sus(0, .76, .92, .13); sus(1, -.76, .92, .13);
+      seyrek("balo" + c.no % 2, c.no, () => { kabukFon(kalemlik(cx, yer - HS * .04, HS, 1), Math.min(.74, sw * .84 / HS), t); kursu(yer, cx, sw * .98); orkestra(cx, yer - 2, s, t, sing); }); sus(0, .76, .92, .13); sus(1, -.76, .92, .13);
       // Önde dansı bırakıp sahneyi izleyenler.
       for (let i = 0; i < 7; i++) { const a = cx + (i - 3) * sw * .31, r = HS * .052, b = G - HS * .05 + 3 * S1(t, 2.5, i), c1 = kalemlik(a, b, 1, 1); c1.dolu(daireN(0, 0, r, r, 14), "ak", 0); c1(daireN(0, 0, r, r, 14), RENK3[i % 4], 2.6, true); if (i % 3 === 1) { c1([[r * .8, r], [r * 1.7, -r * 1.3 + 4 * S1(t, 2.5, i)]], "ak", 2.6, false); c1([[-r * .8, r], [-r * 1.7, -r * 1.3 - 4 * S1(t, 2.5, i)]], "ak", 2.6, false); } }
     } else if (tur === "foto") {
       // Elde tutulan fotoğraf: ayrılık sözlerinde biri solup gider, kavuşunca geri gelir.
       const e = Math.min(HS * .72, sw * 1.25), b = G - HS * .5, o = -.06 + .025 * S1(t, 1.1), c1 = kalemlik(cx, b, e, 1), don = m => [m[0] * Math.cos(o) - m[1] * Math.sin(o), m[0] * Math.sin(o) + m[1] * Math.cos(o)], c2 = (n, ...q) => c1(n.map(don), ...q); c2.dolu = (n, ...q) => c1.dolu(n.map(don), ...q);
-      solgun = es * .35; orkestra(cx, G - HS * .1, HS * .4, t, sing); solgun = es;
+      seyrek("balo" + c.no % 2, c.no, () => { solgun = es * .35; orkestra(cx, G - HS * .1, HS * .4, t, sing); solgun = es; });
       const cer = kut(-.5, -.5, 1, 1); c2.dolu(cer, "ak", 0); c2(cer, "ak", 3.4, false); const ic = kut(-.43, -.43, .86, .72); c2.dolu(ic, "mavi", 0); c2(ic, "ak", 2, false);
       const kal = c.iki ? yum(.1, .6, p) : 1 - .9 * yum(.15, .8, p), ki = (a, yon, g, d, al) => { const s0 = solgun; solgun = s0 * al; const c3 = (n, ...q) => c2(n.map(m => [a + m[0] * .78 * yon, .3 + m[1] * .7]), ...q); c3.dolu = (n, ...q) => c2.dolu(n.map(m => [a + m[0] * .78 * yon, .3 + m[1] * .7]), ...q); kisi(c3, { ...DURUS, ...d }, g); solgun = s0; };
       ki(.18, -1, oyuncu[1], { ...OYNA.eltut(0), bas: 8, goz: "mutlu", agiz: "gul", y: 0 }, kal); ki(-.18, 1, oyuncu[0], { ...OYNA.eltut(0), bas: 6, goz: c.iki ? "mutlu" : "acik", agiz: c.iki ? "gul" : "uz", y: 0 }, 1);
@@ -2281,8 +2322,8 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       for (const y of [-1, 1]) { c1([[y * .78, .8], [y * .62, .5], [y * .5, .34], [y * .41, .3]], y < 0 ? "ak" : "ak", 5, true); c1([[y * .6, .46], [y * .53, .47], [y * .5, .45]], "ak", 4, true); }
     } else {
       const genis = tur === "genis", yer = G - HS * (genis ? .36 : .28), sB = genis ? .36 : .42;
-      solgun = es * (genis ? .9 : .42); kabukFon(kalemlik(cx, yer - 4, HS, 1), Math.min(genis ? .5 : .6, sw * .8 / HS), t); kursu(yer, cx, sw * .98); orkestra(cx, yer - 2, Math.min(HS * sB, sw * .8), t, sing); solgun = es;
-      otekiler(G - HS * (genis ? .1 : .14), HS * (genis ? .4 : .42), genis ? .6 : .32);
+      seyrek("balo" + c.no % 2, c.no, () => { solgun = es * (genis ? .9 : .42); kabukFon(kalemlik(cx, yer - 4, HS, 1), Math.min(genis ? .5 : .6, sw * .8 / HS), t); kursu(yer, cx, sw * .98); orkestra(cx, yer - 2, Math.min(HS * sB, sw * .8), t, sing); solgun = es;
+      otekiler(G - HS * (genis ? .1 : .14), HS * (genis ? .4 : .42), genis ? .6 : .32); });
       sus(0, .74, .9, .13); sus(1, -.76, .88, .12); if (genis) sus(2, -.42, .98, .09);
       const tek = !c.vur.some(v => v.o || v.kim.includes("b")), A0 = halBul(c, "a", t), B0 = tek ? null : halBul(c, "b", t), s = genis ? Math.min(HS * .6, sw * 1.2) : Math.min(HS * .86, sw * 1.34), esi = v.o;
       spot(cx, s * .62, genis ? .6 : .5);
@@ -2414,7 +2455,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     if (no === arkaTaze && gokZ >= 1 && zemZ >= 1 && sahneG === arkaG) return;
     arkaG = sahneG;
     arkaTaze = no;
-    x = arkaX;
+    bosalt(); x = arkaX;
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = "source-over"; x.clearRect(0, 0, arka.width, arka.height);
     x.setTransform(o, 0, 0, o, 0, 0); x.lineCap = x.lineJoin = "round";
     tohum = 50000;
@@ -2431,7 +2472,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     const ufuk = UFUK.test(zemin);
     if (!ufuk) c(Array.from({ length: 13 }, (_, i) => [W * i / 12, G + 3 + 3 * Math.sin(i * 1.7)]), "ak", 2.6, true, 0);
     ZEMIN[zemin](c, zaman, ufuk ? G - (zemin === "oda" ? 6 : zemin === "sahne" ? 22 : 0) : H - Math.max(96, H * .16));
-    x = asil;
+    bosalt(); x = asil;
   }
 
   // --- Sözler: harf harf yazılır. ---
@@ -2461,8 +2502,21 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     return iyi;
   }
   function soyle(y, gecen, gizle, ust, alt) {
-    const sil = y.son == null ? 0 : kis(y.son), alfa = (1 - sil) * gizle;
-    if (alfa <= .01) return;
+    const isik = (1 - (y.son == null ? 0 : kis(y.son))) * gizle;
+    if (isik <= .01) return;
+    const adet = y.kel.reduce((a, k) => a + k.length, 0), y0 = Math.max(0, ust - 50), b = Math.ceil((Math.min(H, alt + 50) - y0) * oran), ad = [W, H, ust, alt, oran].join();
+    if (y.ad !== ad || y.kalin !== Math.floor(kalin * 12) && !y.kat) { y.ad = ad; y.kat = null; }
+    y.kat ||= [0, 1].map(() => ({ ...(bosYazi.pop() || tuvalYap()), n: -1 }));
+    let bit = 0; while (bit < adet && gecen - bit / adet * y.yazim >= .2) bit++;
+    const ex = x, ek = kaynama, yaz = (K, f, a, s) => { bosalt(); x = K.x; if (K.n < 0) { if (K.c.width !== tuval.width || K.c.height !== b) { K.c.width = tuval.width; K.c.height = b; } basla(K.c, oran, 0, -y0); K.n = 0; } kaynama = f; soyle1(y, 99, 1, ust, alt, a, s); bosalt(); K.n = s; x = ex; kaynama = ek; };
+    if (y.kat[0].n < bit) yaz(y.kat[0], 0, Math.max(0, y.kat[0].n), bit);
+    else if (bit === adet && y.kat[1].n < bit && !sakin) yaz(y.kat[1], 2, Math.max(0, y.kat[1].n), Math.min(bit, Math.max(0, y.kat[1].n) + 6));
+    const K = y.kat[bit === adet && y.kat[1].n === adet ? Math.floor(zaman * 4.5) % 2 : 0];
+    bosalt(); x.globalCompositeOperation = "source-over"; x.globalAlpha = isik; x.drawImage(K.c, 0, y0, W, b / oran); x.globalAlpha = 1;
+    if (bit < adet) { kaynama = 0; soyle1(y, gecen, isik, ust, alt, bit, adet); bosalt(); kaynama = ek; }
+  }
+  const bosYazi = [];
+  function soyle1(y, gecen, alfa, ust, alt, ilkH, sonH) {
     const d = y.yer?.w === W && y.yer.ust === ust && y.yer.alt === alt ? y.yer : y.yer = { ...dizle(y, Math.min(W * (y.nak ? .95 : .9), y.nak ? 900 : 760), alt - ust, Math.min(W * (y.nak ? .168 : .135), y.nak ? 90 : 72)), w: W, ust, alt }, b = d.boy, sy = b * 1.42;
     const adet = y.kel.reduce((a, k) => a + k.length, 0), ilk = (alt + ust - d.sira.length * sy) / 2 + b * .2;
     let no = 0;
@@ -2470,6 +2524,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       let px = cx - d.enler[j] * b / 2;
       for (const i of l) {
         for (const h of y.kel[i]) {
+          if (no < ilkH || no >= sonH) { px += (h.en + ARA) * b; no++; continue; }
           const q = nk(y.no * 31 + no, 5), q2 = nk(y.no * 17 + no, 8), o = (q - .5) * .2, s = b * (.9 + .2 * q2), ox = px + h.en * b / 2, oy = ilk + j * sy + b * (.5 + (q2 - .5) * .17), renk = TEBESIR[["sari", "mavi", "kizil"][(y.no + i) % 3]];
           const p = kis((gecen - no / adet * y.yazim) / .2), yaz = (n, f) => kalem(n.map(m => { const a = (m[0] - h.en / 2) * s, c = (m[1] - .5) * s; return [ox + a * Math.cos(o) - c * Math.sin(o), oy + a * Math.sin(o) + c * Math.cos(o)]; }), renk, Math.max(2.6, b * .112), f, alfa, .75), golge = (n, f) => kalem(n.map(m => { const a = (m[0] - h.en / 2) * s, c = (m[1] - .5) * s; return [ox + b * .075 + a * Math.cos(o) - c * Math.sin(o), oy + b * .08 + a * Math.sin(o) + c * Math.cos(o)]; }), "#55606e", Math.max(2, b * .1), f, alfa * .9, .75);
           tohum = 20000 + y.no * 97 + no * 9;
@@ -2512,15 +2567,16 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
       if (eski === RUDE || yeni === RUDE) { akis = 0; g = 1; } else { cikis = 0; g = 0; }
     }
     const no = t == null || hedef === RUDE ? -1 : satirlar.findLastIndex(s => s.t <= t);
-    if (no !== satir) { if (yazi && yazi.son == null) yazi.son = 0; giden = yazi; satir = no; yazi = no >= 0 ? satirKur(no) : null; }
+    if (no !== satir) { if (yazi && yazi.son == null) yazi.son = 0; if (giden?.kat) bosYazi.push(...giden.kat); giden = yazi; satir = no; yazi = no >= 0 ? satirKur(no) : null; }
     if (yazi) { if (t - yazi.bas > 9) yazi.son ??= 0; yazi.gecen = t - yazi.bas; }
     for (const y of [yazi, giden]) if (y?.son != null) y.son += dt / .2;
-    if (giden?.son > 1) giden = null;
+    if (giden?.son > 1) { if (giden.kat) bosYazi.push(...giden.kat); giden = null; }
   }
   function ciz(h) {
     const k = kutu.getBoundingClientRect(), yz = yaziYeri.getBoundingClientRect();
     W = innerWidth; H = innerHeight;
-    const o = Math.min(devicePixelRatio || 1, yorgun ? 1.25 : 2, Math.sqrt(3e6 / (W * H))), w = Math.round(W * o), b = Math.round(H * o);
+    const o = oran = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(1.5e6 / (W * H))) * [1, 1, 1, .82, .68][yorgun], w = Math.round(W * o), b = Math.round(H * o);
+    damgaHak = 2;
     if (tuval.width !== w || tuval.height !== b) { tuval.width = w; tuval.height = b; }
     x.setTransform(1, 0, 0, 1, 0, 0);
     x.globalCompositeOperation = "source-over";
@@ -2558,6 +2614,7 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     const gizle = document.body.classList.contains("fisilti") ? 0 : (1 - Math.min(1, h.E * 1.5)) * (1 - cikan);
     if (giden) soyle(giden, 99, gizle, ust, alt);
     if (yazi) soyle(yazi, yazi.gecen, gizle, ust, alt);
+    bosalt();
     // Tebeşir tanesi bütün çizgilere aynı anda işlenir.
     x.globalAlpha = .8;
     x.globalCompositeOperation = "destination-out";
@@ -2571,9 +2628,8 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
   function kare(s) {
     if (!acik && !yol && sirada === undefined) { calisiyor = false; tuval.hidden = true; document.body.classList.remove("sahne", "tebesir"); return; }
     requestAnimationFrame(kare);
-    // Elle çizilmiş gibi, saniyede 15 kare. Telefonu da yormaz.
-    if (s - once < (yorgun > 1 ? 92 : 62)) return;
-    const dt = Math.min(.12, (s - once) / 1000);
+    const hizi = [31, 46, 62, 62, 62][yorgun]; if (s - once < hizi) return;
+    const aralik = s - once, dt = Math.min(.12, aralik / 1000);
     once = s;
     // Sıradaki şarkıya Rude iken geçilir, resim yarıda kesilmez.
     if (sirada !== undefined && (!yol || sirada && yeni === RUDE && akis >= 1 && !giden)) {
@@ -2596,11 +2652,13 @@ function sahneKur(tuval, kutu, yaziYeri, hal) {
     document.body.classList.toggle("sahne", yol > .2);
     document.body.classList.toggle("tebesir", yeni === RUDE);
     adim(dt);
-    const bas = performance.now();
     ciz(h);
-    // Cihaz zorlanıyorsa önce çözünürlük, sonra kare sayısı düşer.
-    sayac += ((performance.now() - bas) - sayac) * .04;
-    if (yorgun < 2 && sayac > 30) { yorgun++; sayac = 16; }
+    // Zorlanma kodun süresinden değil, karelerin gerçekten ne sıklıkta yetiştiğinden anlaşılır.
+    // Cihaz yetişiyorsa saniyede 30 kare; yetişemezse önce kare sayısı, sonra çözünürlük iner. Bir dakika rahat giderse bir basamak geri çıkar.
+    if (aralik < 400) sayac = Math.max(0, sayac + (aralik > hizi + 20 ? 1 : -.5));
+    rahat = sayac ? 0 : rahat + aralik;
+    if (yorgun < 4 && sayac > 14) { if (ciktim) taban = yorgun + 1; yorgun++; sayac = rahat = 0; }
+    else if (rahat > 6e4 && yorgun > taban) { yorgun--; rahat = 0; ciktim = true; }
   }
   const uyan = () => { if (!calisiyor) { calisiyor = true; requestAnimationFrame(kare); } };
   tuval.hidden = true;

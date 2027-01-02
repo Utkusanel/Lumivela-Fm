@@ -1,8 +1,12 @@
 // Şarkının ayrı bir kopyasını çözüp saniyede 30 kare bas/orta/tiz değeri çıkarır.
 // Saniyede bir de şarkının duygusunu tahmin eder: ton (majör/minör) ve enerji.
 // Çalan sese hiç dokunmaz: telefonda ekran kapanınca müzik bu yüzden kesilmez.
+// Hesap ayrı bir iş parçacığında yapılır, ekran hiç beklemez. Olmazsa sayfada küçük lokmalarla yürür.
 const sesAnalizi = (() => {
-  const HIZ = 16000, KARE = 30, N = 1024, EN_UZUN = 12 * 60;
+  const HIZ = 16000, KARE = 30, EN_UZUN = 12 * 60;
+  // dur(): araya girip bekletir, iptal olduysa true döner. Ayrı iş parçacığında gerekmez.
+  const hesapKur = (HIZ, KARE) => {
+  const N = 1024;
   // N noktalık dönüşüm kurar. al(sol, sag, orta) o andaki sesi işler, sonuç re ve im'de kalır.
   function donusum(N) {
   const bit = Math.log2(N);
@@ -87,23 +91,16 @@ const sesAnalizi = (() => {
     return cikan;
   }
 
-  // iptal(): şarkı değiştiyse true döner. Sonuç yoksa null.
-  return async function (url, sure, iptal) {
-    if (!(sure < EN_UZUN) || !window.OfflineAudioContext) return null;
-    const veri = await (await fetch(url)).arrayBuffer();
-    if (iptal()) return null;
-    const ses = await new OfflineAudioContext(1, 1, HIZ).decodeAudioData(veri);
-    const sol = ses.getChannelData(0), sag = ses.getChannelData(ses.numberOfChannels > 1 ? 1 : 0);
-    const adet = Math.floor(ses.duration * KARE), bant = [0, 1, 2].map(() => new Float32Array(adet)), anlar = [];
+  return async function (sol, sag, adet, dur) {
+    const bant = [0, 1, 2].map(() => new Float32Array(adet)), anlar = [];
     let mola = performance.now();
     for (let f = 0; f < adet; f++) {
       const orta = Math.round(f / KARE * HIZ);
       al(sol, sag, orta);
       [[30, 180], [180, 2000], [2000, 7600]].forEach(([a, b], n) => { const g = guc(a, b); bant[n][f] = Math.sqrt(g); });
       if (f % KARE === 0) anlar.push({ nota: notalar(sol, sag, orta), ses: sesDuzeyi(sol, sag, orta), vurus: 0 });
-      if (performance.now() - mola > 6) {          // Arayüz takılmasın diye küçük lokmalar.
-        await new Promise(r => setTimeout(r));
-        if (iptal()) return null;
+      if (dur && performance.now() - mola > 4) {
+        if (await dur()) return null;
         mola = performance.now();
       }
     }
@@ -114,5 +111,27 @@ const sesAnalizi = (() => {
     // Vuruş: o saniyedeki ani ses yükselişlerinin toplamı. Hareketli şarkıda çok, ağır şarkıda az.
     for (let f = 1; f < adet; f++) for (const b of bant) anlar[Math.floor(f / KARE)].vurus += Math.max(0, b[f] - b[f - 1] - .04) / 4;
     return { bant, vurus: vuruslar(bant), kare: KARE, duygu: duygular(anlar) };
+  };
+  };
+  function isciyle(sol, sag, adet, iptal) {
+    return new Promise((tamam, kaldi) => {
+      const yol = URL.createObjectURL(new Blob([`const hesap = (${hesapKur})(${HIZ}, ${KARE}); onmessage = async e => postMessage(await hesap(...e.data));`], { type: "text/javascript" }));
+      const isci = new Worker(yol), bak = setInterval(() => { if (iptal()) bitir(tamam, null); }, 500);
+      const bitir = (f, x) => { clearInterval(bak); isci.terminate(); URL.revokeObjectURL(yol); f(x); };
+      isci.onmessage = e => bitir(tamam, e.data);
+      isci.onerror = e => { e.preventDefault?.(); bitir(kaldi, e); };
+      isci.postMessage([sol, sag, adet]);
+    });
+  }
+
+  // iptal(): şarkı değiştiyse true döner. Sonuç yoksa null.
+  return async function (url, sure, iptal) {
+    if (!(sure < EN_UZUN) || !window.OfflineAudioContext) return null;
+    const veri = await (await fetch(url)).arrayBuffer();
+    if (iptal()) return null;
+    const ses = await new OfflineAudioContext(1, 1, HIZ).decodeAudioData(veri);
+    const sol = ses.getChannelData(0), sag = ses.getChannelData(ses.numberOfChannels > 1 ? 1 : 0), adet = Math.floor(ses.duration * KARE);
+    try { return await isciyle(sol, sag, adet, iptal); }
+    catch { return hesapKur(HIZ, KARE)(sol, sag, adet, async () => { await new Promise(r => setTimeout(r, 8)); return iptal(); }); }
   };
 })();
